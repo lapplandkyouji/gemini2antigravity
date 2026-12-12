@@ -5,6 +5,7 @@
 package setup
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -68,14 +69,16 @@ type InstallOptions struct {
 	MaxOutputTokens int
 	ThinkingLevel   string
 	GatewayOnly     bool
+	NoUsagePanel    bool
 	Force           bool
 	DryRun          bool
 }
 
 type UninstallOptions struct {
-	ConfigPath string
-	Force      bool
-	DryRun     bool
+	ConfigPath     string
+	KeepUsagePanel bool
+	Force          bool
+	DryRun         bool
 }
 
 type DoctorOptions struct {
@@ -222,6 +225,14 @@ func Install(opts InstallOptions) error {
 	if opts.DryRun {
 		return printJSON(raw)
 	}
+	panelDir := ""
+	if !opts.NoUsagePanel {
+		dir, err := writeUsagePanel(opts.ConfigPath)
+		if err != nil {
+			return usagePanelInstallError(err)
+		}
+		panelDir = dir
+	}
 	if err := writeVerboseState(opts.ConfigPath, state); err != nil {
 		return err
 	}
@@ -240,6 +251,10 @@ func Install(opts InstallOptions) error {
 		fmt.Printf("Models: %d (default %s)\n", len(models.List), models.DefaultModelID)
 	}
 	fmt.Println("Reasoning: verbose view enabled (thoughts appear when Gemini Web returns them)")
+	if panelDir != "" {
+		fmt.Printf("Usage panel: %s\n", panelDir)
+		fmt.Println("  Open it in a conversation: side panel > Plugins > Gateway Usage")
+	}
 	fmt.Println("Restart Antigravity to load the new configuration.")
 	return nil
 }
@@ -366,6 +381,10 @@ func Uninstall(opts UninstallOptions) error {
 	delete(raw, "gateway")
 	delete(raw, "models")
 	restoreVerboseSteps(raw, state)
+	removePanel := !opts.KeepUsagePanel && usagePanelManaged(opts.ConfigPath)
+	if removePanel {
+		removeSidecarState(raw, usageSidecarID)
+	}
 	if opts.DryRun {
 		return printJSON(raw)
 	}
@@ -378,7 +397,15 @@ func Uninstall(opts UninstallOptions) error {
 	if err := os.Remove(verboseStatePath(opts.ConfigPath)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
+	if removePanel {
+		if _, err := removeUsagePanel(opts.ConfigPath); err != nil {
+			return fmt.Errorf("remove usage panel: %w", err)
+		}
+	}
 	fmt.Printf("Removed gateway and models from %s\n", opts.ConfigPath)
+	if removePanel {
+		fmt.Println("Removed the in-App usage panel.")
+	}
 	if state != nil {
 		fmt.Println("Restored the previous Conversation steps preference.")
 	}
@@ -668,6 +695,8 @@ func readObject(path string) (map[string]any, error) {
 		}
 		return nil, err
 	}
+	// A UTF-8 BOM from Notepad or a PowerShell redirect is not part of JSON.
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 	var raw map[string]any
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)

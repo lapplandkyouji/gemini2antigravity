@@ -246,6 +246,16 @@ JSONL file is `~/.gemini/agyb/usage.jsonl`; set `AGY_USAGE_PATH` to move it.
 `agyb usage` reads the gateway when it is running and falls back to the local
 file when it is not.
 
+#### Usage inside Antigravity
+
+`agyb install` also installs a small UI plugin called **Gemini Web Gateway**.
+Open it from any conversation: side panel (Overview) -> **Plugins** ->
+**Gateway Usage**. The panel renders in Antigravity's side pane, refreshes every
+5 seconds, and falls back to the local JSONL file when the gateway is stopped.
+It is a Node sidecar built on Antigravity's sidecar SDK; it does not patch or
+modify the App binary. Use `--no-usage-panel` to skip it. `uninstall` removes
+the panel and its sidecar state, unless you pass `--keep-usage-panel`.
+
 ### Multiple Google accounts
 
 The Gemini cookie is shared by the browser session, but the account is selected
@@ -297,7 +307,7 @@ model list.
 
 - 🌉 **Universal AI Bridge**: One server, three protocols (OpenAI, Claude, Gemini)
 - 🧩 **Antigravity App + CLI**: gateway-mode installer with Web-suffixed model IDs, Low/Medium/High effort variants in the model picker, automatic config backup, verbose thought summaries when the Gemini Web model returns them, and a clean uninstall that restores native models
-- 📊 **Local Usage Viewer**: `/usage` dashboard and `agyb usage` show request, error, prompt, completion, thought and total-token counts per model and per day without storing prompts or account data
+- 📊 **Local Usage Viewer**: an in-App side panel, `/usage` dashboard and `agyb usage` show request, error, prompt, completion, thought and total-token counts per model and per day without storing prompts or account data
 - 🔌 **Drop-in Replacement**: Works with existing OpenAI / Claude / Gemini SDKs
 - 🔄 **Smart Session Management**: Auto-rotates cookies to keep sessions alive
 - ⚡ **High Performance**: Built with Go and Fiber for speed

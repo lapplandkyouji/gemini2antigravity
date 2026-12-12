@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -182,5 +183,125 @@ func TestRestoreVerboseStepsLeavesAUserChange(t *testing.T) {
 	restoreVerboseSteps(raw, &verboseState{Existed: true, Value: true})
 	if got := raw["userSettings"].(map[string]any)["verboseConversationSteps"]; got != false {
 		t.Fatalf("verboseConversationSteps=%#v, want the user's false", got)
+	}
+}
+
+func TestWriteUsagePanelWritesManagedFiles(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config", "config.json")
+	dir, err := writeUsagePanel(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantDir := filepath.Join(filepath.Dir(configPath), "plugins", "agyb")
+	if dir != wantDir {
+		t.Fatalf("panel dir=%q, want %q", dir, wantDir)
+	}
+	for _, name := range []string{
+		"plugin.json",
+		usagePanelMarker,
+		filepath.Join("sidecars", "usage", "sidecar.json"),
+		filepath.Join("sidecars", "usage", "main.mjs"),
+		filepath.Join("sidecars", "usage", "dashboard.html"),
+	} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Fatalf("missing %s: %v", name, err)
+		}
+	}
+	if !usagePanelManaged(configPath) {
+		t.Fatal("panel should be marked as agyb-managed")
+	}
+	sidecar, err := os.ReadFile(filepath.Join(dir, "sidecars", "usage", "sidecar.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(sidecar), "SIDECAR_UI_ENTRYPOINT_AUX_PANE") {
+		t.Fatalf("sidecar.json does not declare an aux pane view: %s", sidecar)
+	}
+	dashboard, err := os.ReadFile(filepath.Join(dir, "sidecars", "usage", "dashboard.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(dashboard), "Gemini Web usage") {
+		t.Fatal("dashboard.html does not contain the panel title")
+	}
+
+	removed, err := removeUsagePanel(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !removed {
+		t.Fatal("removeUsagePanel reported false for a managed panel")
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("panel dir still exists after removal: %v", err)
+	}
+}
+
+func TestWriteUsagePanelRefreshesAnExistingCopy(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if _, err := writeUsagePanel(configPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writeUsagePanel(configPath); err != nil {
+		t.Fatalf("second install failed: %v", err)
+	}
+}
+
+func TestRemoveUsagePanelLeavesUnmanagedDirectory(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	dir := UsagePanelDir(configPath)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "plugin.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := removeUsagePanel(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed {
+		t.Fatal("removeUsagePanel removed a directory without the agyb marker")
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatalf("unmanaged directory was removed: %v", err)
+	}
+}
+
+func TestReadObjectAcceptsUTF8BOM(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	body := append([]byte{0xEF, 0xBB, 0xBF}, []byte(`{"gateway":{"enabled":true}}`)...)
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := readObject(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := raw["gateway"].(map[string]any); !ok {
+		t.Fatalf("gateway block missing: %#v", raw)
+	}
+}
+
+func TestRemoveSidecarState(t *testing.T) {
+	raw := map[string]any{"sidecars": map[string]any{
+		usageSidecarID:        map[string]any{"schemaVersion": 1},
+		"swarm/swarm_board":   map[string]any{"schemaVersion": 1},
+		"another/other-panel": map[string]any{"schemaVersion": 1},
+	}}
+	if !removeSidecarState(raw, usageSidecarID) {
+		t.Fatal("removeSidecarState reported false for an existing id")
+	}
+	sidecars := raw["sidecars"].(map[string]any)
+	if len(sidecars) != 2 || sidecars[usageSidecarID] != nil {
+		t.Fatalf("sidecars=%#v, want the agyb entry removed and the rest kept", sidecars)
+	}
+	if removeSidecarState(raw, usageSidecarID) {
+		t.Fatal("removeSidecarState reported true for a missing id")
+	}
+	removeSidecarState(raw, "swarm/swarm_board")
+	removeSidecarState(raw, "another/other-panel")
+	if _, exists := raw["sidecars"]; exists {
+		t.Fatal("empty sidecars block should be deleted")
 	}
 }

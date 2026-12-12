@@ -97,6 +97,7 @@ func runInstall(args []string) int {
 	fs.IntVar(&opts.MaxOutputTokens, "max-output-tokens", setup.DefaultMaxOutputToken, "max output tokens advertised to Antigravity")
 	fs.StringVar(&opts.ThinkingLevel, "thinking-level", setup.DefaultThinkingLevel, "thinking level: low, medium or high")
 	fs.BoolVar(&opts.GatewayOnly, "gateway-only", false, "write only the gateway block and let Antigravity use the live catalog")
+	fs.BoolVar(&opts.NoUsagePanel, "no-usage-panel", false, "skip the in-App usage side panel plugin")
 	fs.BoolVar(&opts.Force, "force", false, "write even if Antigravity is running")
 	fs.BoolVar(&opts.DryRun, "dry-run", false, "print the merged config without writing")
 	var modelList string
@@ -119,6 +120,7 @@ func runUninstall(args []string) int {
 	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
 	var opts setup.UninstallOptions
 	fs.StringVar(&opts.ConfigPath, "config", "", "Antigravity config path")
+	fs.BoolVar(&opts.KeepUsagePanel, "keep-usage-panel", false, "keep the in-App usage side panel plugin")
 	fs.BoolVar(&opts.Force, "force", false, "write even if Antigravity is running")
 	fs.BoolVar(&opts.DryRun, "dry-run", false, "print the result without writing")
 	if err := fs.Parse(args); err != nil {

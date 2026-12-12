@@ -1,0 +1,21 @@
+{
+  "command": "node",
+  "args": ["main.mjs"],
+  "restart_policy": "always",
+  "display_name": "Gateway Usage",
+  "description": "Live Gemini Web gateway usage: requests, tokens, errors, and per-model and per-day history. Reads only local metadata.",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": false
+  },
+  "ui_config": {
+    "display_name": "Gateway Usage",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "Gateway Usage"
+      }
+    ]
+  }
+}

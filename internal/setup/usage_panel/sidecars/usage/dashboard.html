@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Gemini Web usage</title>
+<style>
+  :root {
+    color-scheme: dark light;
+    --bg: #0d1424;
+    --panel: #121b2f;
+    --panel-2: #16213a;
+    --border: #263451;
+    --text: #e7edfa;
+    --muted: #91a0bf;
+    --accent: #7c9cff;
+    --good: #4ade80;
+    --bad: #f87171;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f6fb;
+      --panel: #ffffff;
+      --panel-2: #f7f9fe;
+      --border: #dbe2f0;
+      --text: #172033;
+      --muted: #62708c;
+      --accent: #3b5bdb;
+      --good: #15803d;
+      --bad: #b91c1c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    min-height: 100vh;
+  }
+  main { padding: 14px 14px 40px; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  h1 { font-size: 15px; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+  button, a.button {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 4px 8px;
+    font-size: 11px;
+    cursor: pointer;
+    text-decoration: none;
+    line-height: 1.4;
+  }
+  button:hover, a.button:hover { border-color: var(--accent); }
+  .state { color: var(--muted); font-size: 11px; display: flex; align-items: center; gap: 5px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+  .dot.off { background: var(--muted); }
+  h2 {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--muted);
+    margin: 18px 0 7px;
+  }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 7px; }
+  .card {
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 10px;
+    min-width: 0;
+  }
+  .label { color: var(--muted); font-size: 9px; text-transform: uppercase; letter-spacing: 0.07em; }
+  .value { font-size: 16px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .today-line { color: var(--muted); font-size: 11px; margin-top: 7px; }
+  .today-line b { color: var(--text); font-weight: 600; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 9px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  th, td { padding: 5px 8px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .ok { color: var(--good); }
+  .error { color: var(--bad); }
+  .empty { padding: 16px 10px; color: var(--muted); text-align: center; }
+  .error-box {
+    display: none;
+    margin-top: 12px;
+    border: 1px solid var(--bad);
+    border-radius: 8px;
+    padding: 8px 10px;
+    color: var(--bad);
+    font-size: 11px;
+  }
+  footer { margin-top: 16px; color: var(--muted); font-size: 10px; }
+  .path { margin-top: 3px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; word-break: break-all; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Gemini Web usage</h1>
+      <div class="sub">Metadata only · no prompts or cookies stored</div>
+    </div>
+    <div class="actions">
+      <span class="state"><span class="dot" id="dot"></span><span id="state">live</span></span>
+      <button id="toggle" type="button">Pause</button>
+      <button id="refresh" type="button">Refresh</button>
+      <a class="button" id="full-top" href="#" target="_blank" rel="noreferrer" title="Open the full dashboard">&#8599;</a>
+    </div>
+  </header>
+
+  <div class="error-box" id="error-box"></div>
+
+  <section>
+    <h2>All time</h2>
+    <div class="cards" id="totals"></div>
+    <div class="today-line" id="today"></div>
+  </section>
+
+  <section>
+    <h2>By model</h2>
+    <div class="panel"><table>
+      <thead><tr>
+        <th>Model</th><th>Effort</th><th class="num">Req</th><th class="num">Err</th><th class="num">Total</th>
+      </tr></thead>
+      <tbody id="models"></tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>By day</h2>
+    <div class="panel"><table>
+      <thead><tr>
+        <th>Day</th><th class="num">Req</th><th class="num">Err</th><th class="num">Total</th>
+      </tr></thead>
+      <tbody id="days"></tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Recent attempts</h2>
+    <div class="panel"><table>
+      <thead><tr>
+        <th>Time</th><th>Model</th><th>Status</th><th class="num">Duration</th><th class="num">Total</th>
+      </tr></thead>
+      <tbody id="recent"></tbody>
+    </table></div>
+  </section>
+
+  <footer>
+    <div id="source"></div>
+    <div class="path" id="path"></div>
+    <div><a class="button" id="full" href="#" target="_blank" rel="noreferrer" style="display:inline-block;margin-top:6px">Open full dashboard</a></div>
+  </footer>
+</main>
+<script>
+(function () {
+  var paused = false;
+  var timer = null;
+  var latest = null;
+
+  function el(tag, text, className) {
+    var node = document.createElement(tag);
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    if (className) node.className = className;
+    return node;
+  }
+  function num(value) { return Number(value || 0).toLocaleString(); }
+  function duration(ms) {
+    ms = Number(ms || 0);
+    if (ms < 1000) return Math.round(ms) + ' ms';
+    if (ms < 60000) return (ms / 1000).toFixed(1) + ' s';
+    return (ms / 60000).toFixed(1) + ' min';
+  }
+  function time(value) {
+    var date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  function shortModel(model) {
+    return String(model || 'unknown').replace(/^gemini-/, '').replace(/-web$/, '');
+  }
+  function card(label, value) {
+    var box = el('div', null, 'card');
+    box.appendChild(el('div', label, 'label'));
+    box.appendChild(el('div', value, 'value'));
+    return box;
+  }
+  function setCards(target, totals) {
+    target.replaceChildren(
+      card('Requests', num(totals.requests)),
+      card('Errors', num(totals.errors)),
+      card('Prompt', num(totals.prompt_tokens)),
+      card('Completion', num(totals.completion_tokens)),
+      card('Thought', num(totals.thought_tokens)),
+      card('Total tokens', num(totals.total_tokens)),
+      card('Gateway time', duration(totals.duration_ms))
+    );
+  }
+  function cell(text, className) { return el('td', text, className); }
+  function numCell(text) { return cell(text, 'num'); }
+  function emptyRow(body, columns) {
+    var row = el('tr');
+    var td = el('td', 'No data yet.', 'empty');
+    td.colSpan = columns;
+    row.appendChild(td);
+    body.replaceChildren(row);
+  }
+  function renderModels(rows) {
+    var body = document.getElementById('models');
+    if (!rows || rows.length === 0) { emptyRow(body, 5); return; }
+    body.replaceChildren.apply(body, rows.map(function (row) {
+      var tr = el('tr');
+      tr.appendChild(cell(shortModel(row.model)));
+      tr.appendChild(cell(row.effort || 'auto'));
+      tr.appendChild(numCell(num(row.requests)));
+      tr.appendChild(numCell(num(row.errors)));
+      tr.appendChild(numCell(num(row.total_tokens)));
+      return tr;
+    }));
+  }
+  function renderDays(rows) {
+    var body = document.getElementById('days');
+    if (!rows || rows.length === 0) { emptyRow(body, 4); return; }
+    body.replaceChildren.apply(body, rows.map(function (row) {
+      var tr = el('tr');
+      tr.appendChild(cell(row.day));
+      tr.appendChild(numCell(num(row.requests)));
+      tr.appendChild(numCell(num(row.errors)));
+      tr.appendChild(numCell(num(row.total_tokens)));
+      return tr;
+    }));
+  }
+  function renderRecent(rows) {
+    var body = document.getElementById('recent');
+    if (!rows || rows.length === 0) { emptyRow(body, 5); return; }
+    body.replaceChildren.apply(body, rows.slice(0, 12).map(function (row) {
+      var tr = el('tr');
+      tr.appendChild(cell(time(row.time)));
+      tr.appendChild(cell(shortModel(row.model) + (row.effort ? ' · ' + row.effort : '')));
+      tr.appendChild(cell(row.status === 'error' ? 'error' : 'ok', row.status === 'error' ? 'error' : 'ok'));
+      tr.appendChild(numCell(duration(row.duration_ms)));
+      tr.appendChild(numCell(num(row.total_tokens)));
+      return tr;
+    }));
+  }
+  function showError(message) {
+    var box = document.getElementById('error-box');
+    box.textContent = message || '';
+    box.style.display = message ? 'block' : 'none';
+    document.getElementById('dot').className = message ? 'dot off' : 'dot';
+    document.getElementById('state').textContent = message ? 'offline' : (paused ? 'paused' : 'live');
+  }
+  async function refresh() {
+    try {
+      var response = await fetch('/api/summary', { cache: 'no-store' });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      var data = await response.json();
+      latest = data;
+      setCards(document.getElementById('totals'), data.totals || {});
+      var today = data.today || {};
+      document.getElementById('today').innerHTML = '';
+      document.getElementById('today').appendChild(el('b', num(today.requests) + ' today'));
+      document.getElementById('today').appendChild(document.createTextNode(
+        ' · ' + num(today.total_tokens) + ' tokens · ' + num(today.errors) + ' errors'
+      ));
+      renderModels(data.by_model);
+      renderDays(data.by_day);
+      renderRecent(data.recent);
+      document.getElementById('source').textContent =
+        (data.source === 'file' ? 'Read from the local usage file' : 'Live from the gateway') +
+        (data.generated_at ? ' · updated ' + time(data.generated_at) : '');
+      document.getElementById('path').textContent = data.path ? 'File: ' + data.path : '';
+      if (data.gateway_url) {
+        var full = data.gateway_url.replace(/\/+$/, '') + '/usage';
+        document.getElementById('full').href = full;
+        document.getElementById('full-top').href = full;
+      }
+      showError('');
+      document.getElementById('state').textContent = paused ? 'paused' : 'live';
+    } catch (error) {
+      showError('Could not load usage: ' + error.message);
+    }
+  }
+  function setPaused(next) {
+    paused = next;
+    document.getElementById('toggle').textContent = paused ? 'Resume' : 'Pause';
+    showError('');
+    document.getElementById('state').textContent = paused ? 'paused' : 'live';
+    if (paused) {
+      clearInterval(timer);
+      timer = null;
+    } else {
+      refresh();
+      timer = setInterval(refresh, 5000);
+    }
+  }
+  document.getElementById('toggle').addEventListener('click', function () { setPaused(!paused); });
+  document.getElementById('refresh').addEventListener('click', refresh);
+  refresh();
+  timer = setInterval(refresh, 5000);
+})();
+</script>
+</body>
+</html>
