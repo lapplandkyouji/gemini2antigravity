@@ -89,8 +89,8 @@ function summarize(entries) {
     totals: emptyTotals(),
     today: emptyTotals(),
     windows: {
-      last_5h: { ...emptyTotals(), resets_at: null },
-      last_7d: { ...emptyTotals(), resets_at: null },
+      last_5h: { ...emptyTotals(), successful: 0, success_resets_at: null, resets_at: null },
+      last_7d: { ...emptyTotals(), successful: 0, success_resets_at: null, resets_at: null },
     },
     by_model: [],
     by_day: [],
@@ -100,6 +100,8 @@ function summarize(entries) {
   const byDay = new Map();
   let oldest5h = 0;
   let oldest7d = 0;
+  let oldestOK5h = 0;
+  let oldestOK7d = 0;
   for (const entry of entries) {
     const normalized = {
       time: entry.time || now.toISOString(),
@@ -120,10 +122,18 @@ function summarize(entries) {
       if (entryTime >= now.getTime() - 5 * 3600 * 1000) {
         addEntry(summary.windows.last_5h, normalized);
         if (!oldest5h || entryTime < oldest5h) oldest5h = entryTime;
+        if (normalized.status !== 'error') {
+          summary.windows.last_5h.successful += 1;
+          if (!oldestOK5h || entryTime < oldestOK5h) oldestOK5h = entryTime;
+        }
       }
       if (entryTime >= now.getTime() - 7 * 24 * 3600 * 1000) {
         addEntry(summary.windows.last_7d, normalized);
         if (!oldest7d || entryTime < oldest7d) oldest7d = entryTime;
+        if (normalized.status !== 'error') {
+          summary.windows.last_7d.successful += 1;
+          if (!oldestOK7d || entryTime < oldestOK7d) oldestOK7d = entryTime;
+        }
       }
     }
 
@@ -156,6 +166,8 @@ function summarize(entries) {
   summary.by_day = [...byDay.values()].sort((a, b) => b.day.localeCompare(a.day));
   if (oldest5h) summary.windows.last_5h.resets_at = new Date(oldest5h + 5 * 3600 * 1000).toISOString();
   if (oldest7d) summary.windows.last_7d.resets_at = new Date(oldest7d + 7 * 24 * 3600 * 1000).toISOString();
+  if (oldestOK5h) summary.windows.last_5h.success_resets_at = new Date(oldestOK5h + 5 * 3600 * 1000).toISOString();
+  if (oldestOK7d) summary.windows.last_7d.success_resets_at = new Date(oldestOK7d + 7 * 24 * 3600 * 1000).toISOString();
   summary.recent = summary.recent.slice(-100).reverse();
   return summary;
 }

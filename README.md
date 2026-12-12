@@ -262,17 +262,16 @@ On Windows, `agyb install` also adds `--remote-debugging-port=0` to the
 Antigravity shortcuts (Start Menu, Desktop and taskbar pins). `agyb serve` reads
 the chosen port from `%APPDATA%\Antigravity\DevToolsActivePort` and injects a
 **View Usage** row into the model picker. The flyout follows the native quota
-layout: an **Usage** header, a **Gemini Models** group, **Weekly limit** and
-**5h limit** rows with **% left**, a progress ring and **Resets in ...**. Values
-come from a local rolling request budget read from `/usage.json`:
+layout: an **Usage** header, a **Gemini Models** group, **Weekly window** and
+**5h window** rows, and **Resets in ...**. Instead of inventing a percentage,
+it reports what the gateway can actually observe from `/usage.json`: the
+number of successful requests in each rolling window, the number of failed
+attempts, and when the oldest successful request leaves the window.
 
-- `AGY_WEEKLY_LIMIT` controls the weekly request budget (default `50`).
-- `AGY_5H_LIMIT` controls the rolling 5-hour request budget (default `13`).
-
-These are gateway estimates, not Google's official Antigravity quota. The
-native quota API returns an empty summary in gateway mode because it reports
-Google Cloud quota, not requests sent through Gemini Web. The full token and
-per-model breakdown remains at `http://127.0.0.1:4981/usage`.
+Google's native quota summary returns empty in gateway mode because it reports
+Google Cloud quota, not requests sent through Gemini Web, so the flyout does not
+claim a "% left". The full token and per-model breakdown remains at
+`http://127.0.0.1:4981/usage`.
 
 This is runtime DOM injection over Chromium's loopback-only DevTools endpoint:
 the App binary, `app.asar` and the language server are not modified.
@@ -397,8 +396,6 @@ Image, video and music generation report no token counts.
 | `GEMINI_MAX_GAP_MS`       | ❌ No    | `0`     | Upper bound of the random pause before each upstream call; `0` disables the pacing |
 | `GEMINI_DEBUG_STREAM`     | ❌ No    | —       | Set to `1` to log every StreamGenerate chunk (for capturing new Gemini Web failure shapes) |
 | `AGY_USAGE_PATH`          | ❌ No    | `~/.gemini/agyb/usage.jsonl` | Where `agyb` appends metadata-only usage entries |
-| `AGY_5H_LIMIT`            | ❌ No    | `13`    | Local 5-hour request budget for the picker's Usage flyout         |
-| `AGY_WEEKLY_LIMIT`        | ❌ No    | `50`    | Local weekly request budget for the picker's Usage flyout         |
 | `AGY_UI_MENU`             | No    | `1`     | Set to `0` to disable the model picker **View Usage** injection |
 | `AGY_UI_MENU_DEBUG`       | No    | -       | Set to `1` to log DevTools attach/detach events                  |
 | `AGY_ANTIGRAVITY_DEBUG_PORT` | No | auto    | Override the port read from `%APPDATA%\Antigravity\DevToolsActivePort` |

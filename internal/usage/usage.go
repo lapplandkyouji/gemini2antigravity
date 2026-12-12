@@ -67,11 +67,14 @@ type DayTotals struct {
 	Totals
 }
 
-// WindowTotals is one rolling window. ResetsAt is when the oldest request in
-// the window leaves it; it is omitted when the window has no requests.
+// WindowTotals is one rolling window. Successful counts completed requests;
+// SuccessResetsAt is when the oldest successful request leaves the window.
+// ResetsAt covers every attempt, including failures and retries.
 type WindowTotals struct {
 	Totals
-	ResetsAt time.Time `json:"resets_at,omitempty"`
+	Successful      int       `json:"successful"`
+	SuccessResetsAt time.Time `json:"success_resets_at,omitempty"`
+	ResetsAt        time.Time `json:"resets_at,omitempty"`
 }
 
 // Windows holds rolling usage for the model picker. Gemini Web does not expose
@@ -217,7 +220,7 @@ func Summarize(entries []Entry, path string, now time.Time) Summary {
 	cutoff7d := now.Add(-7 * 24 * time.Hour)
 	byModel := make(map[string]*ModelTotals)
 	byDay := make(map[string]*DayTotals)
-	var oldest5h, oldest7d time.Time
+	var oldest5h, oldest7d, oldestOK5h, oldestOK7d time.Time
 	for _, entry := range entries {
 		summary.Totals.add(entry)
 		if entry.Time.Local().Format("2006-01-02") == today {
@@ -229,11 +232,23 @@ func Summarize(entries []Entry, path string, now time.Time) Summary {
 				if oldest5h.IsZero() || entry.Time.Before(oldest5h) {
 					oldest5h = entry.Time
 				}
+				if entry.Status != "error" {
+					summary.Windows.Last5h.Successful++
+					if oldestOK5h.IsZero() || entry.Time.Before(oldestOK5h) {
+						oldestOK5h = entry.Time
+					}
+				}
 			}
 			if entry.Time.After(cutoff7d) {
 				summary.Windows.Last7d.add(entry)
 				if oldest7d.IsZero() || entry.Time.Before(oldest7d) {
 					oldest7d = entry.Time
+				}
+				if entry.Status != "error" {
+					summary.Windows.Last7d.Successful++
+					if oldestOK7d.IsZero() || entry.Time.Before(oldestOK7d) {
+						oldestOK7d = entry.Time
+					}
 				}
 			}
 		}
@@ -258,6 +273,12 @@ func Summarize(entries []Entry, path string, now time.Time) Summary {
 	}
 	if !oldest7d.IsZero() {
 		summary.Windows.Last7d.ResetsAt = oldest7d.Add(7 * 24 * time.Hour)
+	}
+	if !oldestOK5h.IsZero() {
+		summary.Windows.Last5h.SuccessResetsAt = oldestOK5h.Add(5 * time.Hour)
+	}
+	if !oldestOK7d.IsZero() {
+		summary.Windows.Last7d.SuccessResetsAt = oldestOK7d.Add(7 * 24 * time.Hour)
 	}
 	for _, row := range byModel {
 		summary.ByModel = append(summary.ByModel, *row)

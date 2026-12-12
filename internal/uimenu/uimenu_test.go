@@ -62,6 +62,19 @@ func TestIsHubPage(t *testing.T) {
 	}
 }
 
+func TestInjectScriptReportsObservedUsageOnly(t *testing.T) {
+	for _, banned := range []string{"% left", "Local gateway budget", "AGY_5H_LIMIT", "AGY_WEEKLY_LIMIT"} {
+		if strings.Contains(injectJS, banned) {
+			t.Fatalf("inject.js still contains %q", banned)
+		}
+	}
+	for _, required := range []string{"Weekly window", "5h window", "successful", "failed", "not Google quota"} {
+		if !strings.Contains(injectJS, required) {
+			t.Fatalf("inject.js is missing %q", required)
+		}
+	}
+}
+
 func TestInjectScriptUsesGatewayPlaceholder(t *testing.T) {
 	if !strings.Contains(injectJS, "__AGYB_GATEWAY_URL__") {
 		t.Fatal("inject.js is missing the gateway placeholder")
@@ -69,37 +82,5 @@ func TestInjectScriptUsesGatewayPlaceholder(t *testing.T) {
 	script := buildScript("http://127.0.0.1:5555")
 	if strings.Contains(script, "__AGYB_GATEWAY_URL__") || !strings.Contains(script, "http://127.0.0.1:5555") {
 		t.Fatal("gateway placeholder was not replaced")
-	}
-}
-
-func TestInjectScriptUsesBudgetLimits(t *testing.T) {
-	if !strings.Contains(injectJS, "__AGYB_5H_LIMIT__") || !strings.Contains(injectJS, "__AGYB_WEEKLY_LIMIT__") {
-		t.Fatal("inject.js is missing a budget placeholder")
-	}
-
-	t.Setenv(fiveHourLimitEnv, "20")
-	t.Setenv(weeklyLimitEnv, "100")
-	script := buildScript("http://127.0.0.1:5555")
-	if !strings.Contains(script, `const FIVE_HOUR_LIMIT_DEFAULT = "20";`) {
-		t.Fatal("five-hour budget was not replaced")
-	}
-	if !strings.Contains(script, `const WEEKLY_LIMIT_DEFAULT = "100";`) {
-		t.Fatal("weekly budget was not replaced")
-	}
-	if strings.Contains(script, "__AGYB_5H_LIMIT__") || strings.Contains(script, "__AGYB_WEEKLY_LIMIT__") {
-		t.Fatal("budget placeholders were not replaced")
-	}
-}
-
-func TestBudgetLimitFallsBackForInvalidValues(t *testing.T) {
-	for _, value := range []string{"", "0", "-3", "abc"} {
-		t.Setenv(fiveHourLimitEnv, value)
-		if got := budgetLimit(fiveHourLimitEnv, defaultFiveHourLimit); got != "13" {
-			t.Fatalf("budgetLimit(%q) = %q, want 13", value, got)
-		}
-	}
-	t.Setenv(weeklyLimitEnv, "75")
-	if got := budgetLimit(weeklyLimitEnv, defaultWeeklyLimit); got != "75" {
-		t.Fatalf("budgetLimit() = %q, want 75", got)
 	}
 }

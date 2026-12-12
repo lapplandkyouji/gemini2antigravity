@@ -1,22 +1,21 @@
 // Injected into Antigravity's hub renderer by `agyb serve` over the Chrome
 // DevTools Protocol. It adds a "View Usage" item to the model picker and shows
-// a flyout that mirrors the native quota panel: the same header, group titles,
-// limit rows, percentages, rings and reset text.
+// a flyout that follows the native quota panel layout: the same header, group
+// title, rows and reset text.
 //
 // Antigravity's native quota API is backed by Google Cloud and returns an empty
-// summary when the app runs through this gateway. The flyout therefore reports
-// a local rolling request budget (see AGY_5H_LIMIT and AGY_WEEKLY_LIMIT), not
-// Google quota. It only reads local usage metadata; it never touches prompts,
-// replies, cookies or account identifiers.
+// summary when the app runs through this gateway. Instead of inventing a
+// percentage, the flyout reports what the gateway can actually observe: the
+// number of successful requests in the rolling 5-hour and weekly windows and
+// when the oldest one leaves the window. It only reads local usage metadata;
+// it never touches prompts, replies, cookies or account identifiers.
 //
-// This file is embedded in the agyb binary. The __AGYB_*__ placeholders are
-// replaced before injection.
+// This file is embedded in the agyb binary. __AGYB_GATEWAY_URL__ is replaced
+// before injection.
 (() => {
   "use strict";
 
   const GATEWAY_DEFAULT = "__AGYB_GATEWAY_URL__";
-  const FIVE_HOUR_LIMIT_DEFAULT = "__AGYB_5H_LIMIT__";
-  const WEEKLY_LIMIT_DEFAULT = "__AGYB_WEEKLY_LIMIT__";
 
   const STYLE_ID = "agyb-usage-menu-style";
   const ROW_ID = "agyb-usage-menu-row";
@@ -27,7 +26,7 @@
 
   const installed = window[INSTALL_FLAG];
   if (installed && typeof installed.configure === "function") {
-    installed.configure(GATEWAY_DEFAULT, FIVE_HOUR_LIMIT_DEFAULT, WEEKLY_LIMIT_DEFAULT);
+    installed.configure(GATEWAY_DEFAULT);
     installed.ensure();
     return;
   }
@@ -38,20 +37,12 @@
     return String(value || "").trim().replace(/\/+$/, "");
   }
 
-  function positiveInt(value, fallback) {
-    const number = Number(value);
-    if (!Number.isFinite(number) || number <= 0) return fallback;
-    return Math.max(1, Math.round(number));
-  }
-
   const SPEED_ICON =
     "M479.04-325.92q33.58-1.08 49.27-24.23L689.64-583.84q8.59-12.93-1.95-23.47t-23.49-1.97L430.15-448.31q-23.54,15.69-25.42,48.27t19.42,53.88t54.88,20.23ZM480-780q39.46,0 75.42,7.15t70.12,22.08q12.15,4.85 24.19,17.31t6.15,23.61t-25.42,14.81t-32.31-1.19q-28.08-12.08-57.23-17.92T480-720q-133,0-226.5,93.5T160-400q0,42 11.5,83T204-240H756q23-38 33.5-79T800-404q0-28.31-5.65-58.12t-17.73-57.27q-4.85-12.77-2-24.92t13.46-20.13q9.85-7.25 21.51-4.02t16.5,14.15q17.31,37.69 25.31,74.19T860-405.23q0.62,54.31-12.23,102.65T809.08-208q-7.92,13-22.31,20.5T756-180H204q-16,0-30.19-7.69t-22.88-21.85Q128-249.54 114-296.77T100-400q0-78.38 29.74-147.37t81.19-120.85t120.99-81.82T480-780Zm4.31,295.69Z";
   const CHEVRON_ICON = "M517.85-480l-184-184L376-706.15L602.15-480L376-253.85L333.85-296l184-184Z";
 
   function start() {
     let gatewayUrl = normalizeGateway(GATEWAY_DEFAULT);
-    let fiveHourLimit = positiveInt(FIVE_HOUR_LIMIT_DEFAULT, 13);
-    let weeklyLimit = positiveInt(WEEKLY_LIMIT_DEFAULT, 50);
 
     const style = document.createElement("style");
     style.id = STYLE_ID;
@@ -123,13 +114,17 @@
     }
 
     function recentTotals(data, spanMs) {
-      const totals = { requests: 0, errors: 0, total_tokens: 0 };
+      const totals = { requests: 0, errors: 0, successful: 0, total_tokens: 0 };
       const now = Date.now();
       for (const entry of data.recent || []) {
         const time = Date.parse(entry.time);
         if (!Number.isFinite(time) || time > now || now - time > spanMs) continue;
         totals.requests += 1;
-        if (entry.status === "error") totals.errors += 1;
+        if (entry.status === "error") {
+          totals.errors += 1;
+        } else {
+          totals.successful += 1;
+        }
         totals.total_tokens += Number(entry.total_tokens) || 0;
       }
       return totals;
@@ -141,15 +136,24 @@
       return recentTotals(data, spanMs);
     }
 
+    function successfulCount(totals) {
+      if (!totals) return 0;
+      if (typeof totals.successful === "number") return Math.max(0, totals.successful);
+      const requests = Number(totals.requests) || 0;
+      const errors = Number(totals.errors) || 0;
+      return Math.max(0, requests - errors);
+    }
+
     function windowReset(data, key, spanMs) {
       const value = data.windows && data.windows[key];
-      if (value && value.resets_at) {
-        const time = Date.parse(value.resets_at);
+      if (value && value.success_resets_at) {
+        const time = Date.parse(value.success_resets_at);
         if (Number.isFinite(time)) return time;
       }
       let oldest = 0;
       const now = Date.now();
       for (const entry of data.recent || []) {
+        if (entry.status === "error") continue;
         const time = Date.parse(entry.time);
         if (!Number.isFinite(time) || time > now || now - time > spanMs) continue;
         if (!oldest || time < oldest) oldest = time;
@@ -157,59 +161,9 @@
       return oldest ? oldest + spanMs : 0;
     }
 
-    function ring(fraction) {
-      const radius = 13;
-      const circumference = 2 * Math.PI * radius;
-      const value = Math.max(0, Math.min(1, fraction));
-      const color =
-        value < 0.1
-          ? "stroke-red-500 dark:stroke-red-600"
-          : value < 0.25
-            ? "stroke-yellow-500 dark:stroke-yellow-600"
-            : "stroke-green-500 dark:stroke-green-600";
-
-      const wrapper = element(
-        "div",
-        "relative rounded-full bg-muted/20 dark:bg-muted/10 flex items-center justify-center flex-shrink-0 w-4 h-4",
-      );
-      const ns = "http://www.w3.org/2000/svg";
-      const svg = document.createElementNS(ns, "svg");
-      svg.setAttribute("aria-hidden", "true");
-      svg.setAttribute("viewBox", "0 0 32 32");
-      svg.setAttribute("shape-rendering", "geometricPrecision");
-      svg.setAttribute("class", "w-full h-full transform -rotate-90");
-
-      const track = document.createElementNS(ns, "circle");
-      track.setAttribute("cx", "16");
-      track.setAttribute("cy", "16");
-      track.setAttribute("r", String(radius));
-      track.setAttribute("fill", "transparent");
-      track.setAttribute("stroke", "currentColor");
-      track.setAttribute("stroke-opacity", "0.4");
-      track.setAttribute("class", "text-muted-foreground");
-      track.setAttribute("stroke-width", "3");
-
-      const progress = document.createElementNS(ns, "circle");
-      progress.setAttribute("data-testid", "quota-progress-circle");
-      progress.setAttribute("cx", "16");
-      progress.setAttribute("cy", "16");
-      progress.setAttribute("r", String(radius));
-      progress.setAttribute("fill", "transparent");
-      progress.setAttribute("class", color);
-      progress.setAttribute("stroke-width", "4");
-      progress.setAttribute("stroke-dasharray", String(circumference));
-      progress.setAttribute("stroke-dashoffset", String(circumference - value * circumference));
-      progress.setAttribute("stroke-linecap", "butt");
-
-      svg.append(track, progress);
-      wrapper.append(svg);
-      return wrapper;
-    }
-
-    function limitRow(label, totals, limit, resetAt) {
-      const used = Number(totals.requests) || 0;
-      const fraction = Math.max(0, Math.min(1, 1 - used / limit));
-      const percent = Math.round(fraction * 100);
+    function usageRow(label, totals, resetAt) {
+      const count = successfulCount(totals);
+      const failures = Number(totals && totals.errors) || 0;
 
       const row = element(
         "div",
@@ -218,18 +172,18 @@
       row.append(element("span", "truncate text-muted-foreground", label));
 
       const right = element("span", "flex items-center justify-end gap-1.5");
-      right.append(
-        element(
-          "span",
-          percent <= 20 ? "font-medium text-warning" : "text-muted-foreground",
-          percent + "% left",
-        ),
-      );
-      right.append(ring(fraction));
+      right.append(element("span", "text-muted-foreground", count === 1 ? "1 request" : count + " requests"));
       row.append(right);
 
-      let subtext = formatReset(resetAt);
-      if (!subtext && used === 0) subtext = "No requests in this window";
+      if (failures > 0) {
+        row.title = failures === 1 ? "1 failed attempt in this window" : failures + " failed attempts in this window";
+      }
+      const parts = [];
+      if (failures > 0) parts.push(failures === 1 ? "1 failed" : failures + " failed");
+      const reset = formatReset(resetAt);
+      if (reset) parts.push(reset);
+      let subtext = parts.join(" · ");
+      if (!subtext && count === 0) subtext = "No successful requests in this window";
       if (subtext) row.append(element("span", "col-span-2 truncate text-muted-foreground", subtext));
       return row;
     }
@@ -253,8 +207,8 @@
       const weekly = windowTotals(data, "last_7d", WEEK);
       const fiveHour = windowTotals(data, "last_5h", FIVE_HOURS);
       group.append(
-        limitRow("Weekly limit", weekly, weeklyLimit, windowReset(data, "last_7d", WEEK)),
-        limitRow("5h limit", fiveHour, fiveHourLimit, windowReset(data, "last_5h", FIVE_HOURS)),
+        usageRow("Weekly window", weekly, windowReset(data, "last_7d", WEEK)),
+        usageRow("5h window", fiveHour, windowReset(data, "last_5h", FIVE_HOURS)),
       );
       body.append(group);
       panel.append(body);
@@ -269,8 +223,8 @@
       link.target = "_blank";
       link.rel = "noreferrer";
       link.className = "underline-offset-2 hover:text-foreground hover:underline";
-      link.textContent = "Local gateway budget";
-      note.append(link, document.createTextNode(" · " + weeklyLimit + "/week · " + fiveHourLimit + "/5h"));
+      link.textContent = "Successful gateway requests";
+      note.append(link, document.createTextNode(" · not Google quota"));
       panel.append(note);
       return panel;
     }
@@ -513,14 +467,10 @@
       footer.prepend(makeRow());
     }
 
-    function configure(gateway, fiveHour, weekly) {
+    function configure(gateway) {
       const nextGateway = normalizeGateway(gateway);
-      const nextFiveHour = positiveInt(fiveHour, fiveHourLimit);
-      const nextWeekly = positiveInt(weekly, weeklyLimit);
-      if (nextGateway === gatewayUrl && nextFiveHour === fiveHourLimit && nextWeekly === weeklyLimit) return;
+      if (nextGateway === gatewayUrl) return;
       gatewayUrl = nextGateway;
-      fiveHourLimit = nextFiveHour;
-      weeklyLimit = nextWeekly;
       if (currentPop) void refreshOpen();
     }
 

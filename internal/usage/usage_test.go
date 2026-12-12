@@ -81,6 +81,15 @@ func TestStoreRecordsAndSummarizesEntries(t *testing.T) {
 	if want := now.Add(-25 * time.Hour).Add(7 * 24 * time.Hour); !summary.Windows.Last7d.ResetsAt.Equal(want) {
 		t.Fatalf("last 7d resets at %v, want %v", summary.Windows.Last7d.ResetsAt, want)
 	}
+	if summary.Windows.Last5h.Successful != 1 || summary.Windows.Last7d.Successful != 2 {
+		t.Fatalf("successful requests = %d/%d, want 1/2", summary.Windows.Last5h.Successful, summary.Windows.Last7d.Successful)
+	}
+	if want := now.Add(-time.Hour).Add(5 * time.Hour); !summary.Windows.Last5h.SuccessResetsAt.Equal(want) {
+		t.Fatalf("last 5h success resets at %v, want %v", summary.Windows.Last5h.SuccessResetsAt, want)
+	}
+	if want := now.Add(-25 * time.Hour).Add(7 * 24 * time.Hour); !summary.Windows.Last7d.SuccessResetsAt.Equal(want) {
+		t.Fatalf("last 7d success resets at %v, want %v", summary.Windows.Last7d.SuccessResetsAt, want)
+	}
 }
 
 func TestSummarizeWindowsIgnoreFutureAndZeroTimes(t *testing.T) {
@@ -102,6 +111,15 @@ func TestSummarizeWindowsIgnoreFutureAndZeroTimes(t *testing.T) {
 	}
 	if want := now.Add(-6 * 24 * time.Hour).Add(7 * 24 * time.Hour); !summary.Windows.Last7d.ResetsAt.Equal(want) {
 		t.Fatalf("last 7d resets at %v, want %v", summary.Windows.Last7d.ResetsAt, want)
+	}
+	if summary.Windows.Last5h.Successful != 0 || summary.Windows.Last7d.Successful != 2 {
+		t.Fatalf("successful requests = %d/%d, want 0/2", summary.Windows.Last5h.Successful, summary.Windows.Last7d.Successful)
+	}
+	if !summary.Windows.Last5h.SuccessResetsAt.IsZero() {
+		t.Fatalf("last 5h success resets at %v, want zero", summary.Windows.Last5h.SuccessResetsAt)
+	}
+	if want := now.Add(-6 * 24 * time.Hour).Add(7 * 24 * time.Hour); !summary.Windows.Last7d.SuccessResetsAt.Equal(want) {
+		t.Fatalf("last 7d success resets at %v, want %v", summary.Windows.Last7d.SuccessResetsAt, want)
 	}
 }
 
