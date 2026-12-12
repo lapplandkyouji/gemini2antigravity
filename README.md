@@ -334,6 +334,12 @@ Google sign-in and the native model list.
 > cap, and a low-cost model unless you need deeper analysis. Lower
 > `GEMINI_MAX_CONCURRENT` and raise the pacing gaps if Gemini starts blocking
 > requests.
+>
+> Gemini Web sometimes returns a canned failure reply instead of an answer.
+> The gateway retries it like the web UI's **Redo**, including while streaming,
+> without sending the failure text to the client. If a conversation keeps
+> failing after the retries, it is usually too long for the upstream model:
+> start a new chat or compact the history and try again.
 
 ---
 
