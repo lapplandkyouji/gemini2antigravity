@@ -3,17 +3,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ntthanh2603/gemini-web-to-api/releases"><img src="https://img.shields.io/github/v/release/ntthanh2603/gemini-web-to-api?style=flat-square&logo=github&color=3670ad" alt="Release"></a>
+  <a href="https://github.com/lapplandkyouji/gemini2antigravity/releases"><img src="https://img.shields.io/github/v/release/lapplandkyouji/gemini2antigravity?style=flat-square&logo=github&color=3670ad" alt="Release"></a>
   <a href="https://golang.org/"><img src="https://img.shields.io/badge/Go-1.21+-00ADD8?style=flat-square&logo=go" alt="Go Version"></a>
   <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Ready-2496ED?style=flat-square&logo=docker" alt="Docker"></a>
-  <a href="https://github.com/ntthanh2603/gemini-web-to-api/pkgs/container/gemini-web-to-api"><img src="https://img.shields.io/badge/GHCR-Ready-2496ED?style=flat-square&logo=github" alt="GHCR"></a>
-  <a href="https://github.com/ntthanh2603/gemini-web-to-api/blob/main/LICENSE"><img src="https://img.shields.io/github/license/ntthanh2603/gemini-web-to-api?style=flat-square&color=orange" alt="License"></a>
+  <a href="https://github.com/lapplandkyouji/gemini2antigravity/pkgs/container/gemini-web-to-api"><img src="https://img.shields.io/badge/GHCR-Ready-2496ED?style=flat-square&logo=github" alt="GHCR"></a>
+  <a href="https://github.com/lapplandkyouji/gemini2antigravity/blob/main/LICENSE"><img src="https://img.shields.io/github/license/lapplandkyouji/gemini2antigravity?style=flat-square&color=orange" alt="License"></a>
   <img src="https://img.shields.io/badge/Maintained%3F-yes-green.svg?style=flat-square" alt="Maintained">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ntthanh2603/gemini-web-to-api/stargazers"><img src="https://img.shields.io/github/stars/ntthanh2603/gemini-web-to-api?style=flat-square&color=gold&label=stars" alt="Stars"></a>
-  <a href="https://github.com/ntthanh2603/gemini-web-to-api/issues"><img src="https://img.shields.io/github/issues/ntthanh2603/gemini-web-to-api?style=flat-square&color=red&label=issues" alt="Issues"></a>
+  <a href="https://github.com/lapplandkyouji/gemini2antigravity/stargazers"><img src="https://img.shields.io/github/stars/lapplandkyouji/gemini2antigravity?style=flat-square&color=gold&label=stars" alt="Stars"></a>
+  <a href="https://github.com/lapplandkyouji/gemini2antigravity/issues"><img src="https://img.shields.io/github/issues/lapplandkyouji/gemini2antigravity?style=flat-square&color=red&label=issues" alt="Issues"></a>
   <img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square" alt="PRs Welcome">
 </p>
 
@@ -98,7 +98,7 @@ docker run -d -p 4981:4981 \
   --tmpfs /home/appuser/.cache:rw,size=256m \
   --name gemini-web-to-api \
   --restart unless-stopped \
-  ghcr.io/ntthanh2603/gemini-web-to-api:latest
+  ghcr.io/lapplandkyouji/gemini2antigravity:latest
 ```
 
 **Done!** Jump to [Test it](#-test-it). 🎉
@@ -112,8 +112,8 @@ docker run -d -p 4981:4981 \
 **Step 1 — Clone the repository**
 
 ```bash
-git clone https://github.com/ntthanh2603/gemini-web-to-api.git
-cd gemini-web-to-api
+git clone https://github.com/lapplandkyouji/gemini2antigravity.git
+cd gemini2antigravity
 ```
 
 **Step 2 — Get your cookies and configure `.env`**
@@ -813,9 +813,9 @@ If you find this project useful, please consider giving it a star! ⭐
 
 ## 🔗 Links
 
-- **GitHub**: [ntthanh2603/gemini-web-to-api](https://github.com/ntthanh2603/gemini-web-to-api)
+- **GitHub**: [lapplandkyouji/gemini2antigravity](https://github.com/lapplandkyouji/gemini2antigravity)
 - **Gemini Web**: [gemini.google.com](https://gemini.google.com)
-- **Issues**: [Report a bug](https://github.com/ntthanh2603/gemini-web-to-api/issues)
+- **Issues**: [Report a bug](https://github.com/lapplandkyouji/gemini2antigravity/issues)
 
 ---
 

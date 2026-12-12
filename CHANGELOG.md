@@ -47,5 +47,5 @@ and releases use [Semantic Versioning](https://semver.org/).
 
 ## Previous releases
 
-See [GitHub Releases](https://github.com/ntthanh2603/gemini-web-to-api/releases)
+See [GitHub Releases](https://github.com/lapplandkyouji/gemini2antigravity/releases)
 for notes on tagged versions (`v1.3.13` and earlier).

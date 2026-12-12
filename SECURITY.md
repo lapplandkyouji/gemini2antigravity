@@ -4,7 +4,7 @@
 
 Security fixes are applied to the latest release on `main`. Older tags are not
 maintained. Always run the newest release from
-[GitHub Releases](https://github.com/ntthanh2603/gemini-web-to-api/releases).
+[GitHub Releases](https://github.com/lapplandkyouji/gemini2antigravity/releases).
 
 ## Reporting a vulnerability
 

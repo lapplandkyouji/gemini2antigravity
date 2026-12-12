@@ -96,7 +96,7 @@ docker run -d -p 4981:4981 \
   -v ./cookies:/home/appuser/.cookies \
   --name gemini-web-to-api \
   --restart unless-stopped \
-  ghcr.io/ntthanh2603/gemini-web-to-api:latest
+  ghcr.io/lapplandkyouji/gemini2antigravity:latest
 ```
 
 Nếu URL Gemini có dạng `/u/2/app`, đặt `GEMINI_AUTH_USER=2`. Nếu không có `/u/<số>/`, để trống.
@@ -104,8 +104,8 @@ Nếu URL Gemini có dạng `/u/2/app`, đặt `GEMINI_AUTH_USER=2`. Nếu khôn
 ### Cách B — Build từ source
 
 ```bash
-git clone https://github.com/ntthanh2603/gemini-web-to-api.git
-cd gemini-web-to-api
+git clone https://github.com/lapplandkyouji/gemini2antigravity.git
+cd gemini2antigravity
 cp .env.example .env
 ```
 
@@ -420,6 +420,6 @@ Xem thêm hướng dẫn chi tiết bằng tiếng Anh tại [docs/TROUBLESHOOTI
 
 ## Đóng góp và giấy phép
 
-- Mở issue/PR tại [github.com/ntthanh2603/gemini-web-to-api](https://github.com/ntthanh2603/gemini-web-to-api).
+- Mở issue/PR tại [github.com/lapplandkyouji/gemini2antigravity](https://github.com/lapplandkyouji/gemini2antigravity).
 - Chạy `go test ./...` và `go vet ./...` trước khi gửi PR.
 - Giấy phép: xem [LICENSE](LICENSE).
