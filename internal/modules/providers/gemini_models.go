@@ -443,6 +443,23 @@ func applyGeminiModelPolicy(models []geminiModel, raw any) {
 	}
 }
 
+// applyGeminiNeonEntitlement hides Deeper analysis unless Google's account
+// attributes positively confirm Neon access. The model policy can list Deeper
+// as selectable even when generation is refused for the account, so a missing
+// signal is treated as "not entitled" rather than leaving an unusable picker
+// entry visible. Only the Deeper/Neon row is affected; Auto and Everyday help
+// remain available.
+func applyGeminiNeonEntitlement(models []geminiModel, entitled *bool) {
+	if entitled != nil && *entitled {
+		return
+	}
+	for i := range models {
+		if isDeeperAnalysisModel(models[i]) {
+			models[i].Unavailable = true
+		}
+	}
+}
+
 // parseGeminiModelPolicy reads payload[24]: [policyName, [item...]]. Each item
 // is [header, levels, task, [surface]]. Only Chat (surface 1) items describe the
 // picker; Task items describe a separate surface and must not hide a model.

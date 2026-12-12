@@ -68,6 +68,11 @@ func (h *ClaudeController) HandleModelByID(c fiber.Ctx) error {
 	modelID := c.Params("model_id")
 	model, err := h.service.ResolveModel(modelID)
 	if err != nil {
+		if providers.IsModelUnavailable(err) {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+				"type": "error", "error": fiber.Map{"type": "permission_error", "message": err.Error()},
+			})
+		}
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
 			"type": "error", "error": fiber.Map{"type": "not_found_error", "message": err.Error()},
 		})
@@ -77,6 +82,20 @@ func (h *ClaudeController) HandleModelByID(c fiber.Ctx) error {
 		"type":         "model",
 		"created_at":   model.Created,
 		"display_name": model.DisplayName,
+	})
+}
+
+// claudeValidationError maps pre-flight validation failures. A model the
+// account cannot use stays a permission error so a hidden model never looks
+// like malformed input.
+func claudeValidationError(c fiber.Ctx, err error) error {
+	if providers.IsModelUnavailable(err) {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+			"type": "error", "error": fiber.Map{"type": "permission_error", "message": err.Error()},
+		})
+	}
+	return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+		"type": "error", "error": fiber.Map{"type": "invalid_request_error", "message": err.Error()},
 	})
 }
 
@@ -102,9 +121,10 @@ func (h *ClaudeController) HandleMessages(c fiber.Ctx) error {
 		})
 	}
 	if err := h.service.ValidateMessage(req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"type": "error", "error": fiber.Map{"type": "invalid_request_error", "message": err.Error()},
-		})
+		if providers.IsModelUnavailable(err) {
+			h.log.Warn("ValidateMessage model unavailable", zap.Error(err), zap.String("model", req.Model))
+		}
+		return claudeValidationError(c, err)
 	}
 
 	if req.Stream {

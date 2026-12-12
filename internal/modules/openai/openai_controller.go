@@ -72,6 +72,9 @@ func (h *OpenAIController) HandleModels(c fiber.Ctx) error {
 func (h *OpenAIController) HandleModel(c fiber.Ctx) error {
 	model, err := h.service.ResolveModel(c.Params("model"))
 	if err != nil {
+		if providers.IsModelUnavailable(err) {
+			return c.Status(fiber.StatusForbidden).JSON(utils.ErrorToResponse(err, "permission_error"))
+		}
 		return c.Status(fiber.StatusNotFound).JSON(utils.ErrorToResponse(err, "invalid_request_error"))
 	}
 	return c.JSON(models.ModelData{ID: model.ID, Object: "model", Created: model.Created, OwnedBy: model.OwnedBy, DisplayName: model.DisplayName})
@@ -143,6 +146,10 @@ func (h *OpenAIController) HandleChatCompletions(c fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorToResponse(fmt.Errorf("invalid request body: %w", err), "invalid_request_error"))
 	}
 	if err := h.service.ValidateChatCompletion(req); err != nil {
+		if providers.IsModelUnavailable(err) {
+			h.logRequestError("ValidateChatCompletion model unavailable", err, req.Model)
+			return openAIRequestError(c, err)
+		}
 		return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorToResponse(err, "invalid_request_error"))
 	}
 

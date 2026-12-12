@@ -12,6 +12,9 @@ and releases use [Semantic Versioning](https://semver.org/).
 - Account-aware model catalog: models whose Gemini Web policy marks them as an
   upgrade-only row (for example **Deeper analysis** without Neon) are hidden
   from `/v1beta/models`, the OpenAI/Claude lists, and the Antigravity picker.
+  Neon entitlement is read from the account's Usage page through positive
+  signals (`isTierNeonConsumerAccount` or `canSeeTierNeonLogo`); when the page
+  cannot be read or reports neither field, Deeper stays hidden (fail-closed).
 - Account-aware thinking levels: `GET /v1beta/models` publishes
   `thinkingLevels`, and the installer creates Low/Medium/High variants only for
   the levels the signed-in account reports. A model with no levels gets one
@@ -35,6 +38,9 @@ and releases use [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Model discovery no longer treats an account policy upgrade row as selectable.
+- Pre-flight validation in the OpenAI, Claude, and Gemini controllers now maps
+  `ModelUnavailableError` to HTTP `403 permission_error` instead of `400` or
+  `404`, including model-detail endpoints and streaming requests.
 - Thinking-level filtering preserves the difference between “the account
   reports no levels” and “the policy did not report levels”, so an older RPC
   cannot accidentally remove every effort variant.

@@ -110,6 +110,16 @@ func (h *GeminiController) HandleV1BetaModels(c fiber.Ctx) error {
 	return c.JSON(dto.GeminiModelsResponse{Models: geminiModels})
 }
 
+// geminiModelError maps a model resolution failure. A model the account cannot
+// use is a permission problem even when it appears in the picker, while an
+// unknown name stays a client error.
+func geminiModelError(c fiber.Ctx, err error) error {
+	if providers.IsModelUnavailable(err) {
+		return c.Status(fiber.StatusForbidden).JSON(common.ErrorToResponse(err, "permission_error"))
+	}
+	return c.Status(fiber.StatusBadRequest).JSON(common.ErrorToResponse(err, "invalid_request_error"))
+}
+
 // HandleV1BetaModel returns one dynamically discovered Gemini model.
 func (h *GeminiController) HandleV1BetaModel(c fiber.Ctx) error {
 	h.mu.RLock()
@@ -117,7 +127,7 @@ func (h *GeminiController) HandleV1BetaModel(c fiber.Ctx) error {
 
 	model, err := h.service.ResolveModel(c.Params("model"))
 	if err != nil {
-		return c.Status(fiber.StatusNotFound).JSON(common.ErrorToResponse(err, "invalid_request_error"))
+		return geminiModelError(c, err)
 	}
 	return c.JSON(dto.GeminiModel{
 		Name:                       "models/" + model.ID,
@@ -147,7 +157,7 @@ func (h *GeminiController) HandleV1BetaGenerateContent(c fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(common.ErrorToResponse(fmt.Errorf("invalid request body: %w", err), "invalid_request_error"))
 	}
 	if _, err := h.service.ResolveModel(model); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(common.ErrorToResponse(err, "invalid_request_error"))
+		return geminiModelError(c, err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -189,7 +199,7 @@ func (h *GeminiController) HandleV1BetaStreamGenerateContent(c fiber.Ctx) error 
 		return c.Status(fiber.StatusBadRequest).JSON(common.ErrorToResponse(fmt.Errorf("invalid request body: %w", err), "invalid_request_error"))
 	}
 	if _, err := h.service.ResolveModel(model); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(common.ErrorToResponse(err, "invalid_request_error"))
+		return geminiModelError(c, err)
 	}
 
 	useSSE := c.Query("alt") == "sse"

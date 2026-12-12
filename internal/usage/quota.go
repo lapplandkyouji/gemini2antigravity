@@ -21,6 +21,11 @@ type Quota struct {
 	Stale     bool          `json:"stale,omitempty"`
 	Error     string        `json:"error,omitempty"`
 	Windows   []QuotaWindow `json:"windows"`
+	// NeonEntitled is Google's positive entitlement signal for Deeper analysis
+	// (Neon), read from the same Usage page. It is nil when the page did not
+	// report the account attributes, so callers can distinguish "not reported"
+	// from an explicit false.
+	NeonEntitled *bool `json:"neon_entitled,omitempty"`
 }
 
 // QuotaWindow is one Google usage pool, such as the rolling five-hour or
@@ -116,7 +121,11 @@ func ParseQuotaPage(page []byte, fetchedAt time.Time) (Quota, error) {
 		if err := json.Unmarshal(raw, &document); err != nil {
 			return Quota{}, false
 		}
-		return findQuota(document, 0)
+		quota, ok := findQuota(document, 0)
+		if ok {
+			quota.NeonEntitled = findNeonEntitlement(document, 0)
+		}
+		return quota, ok
 	}
 	for _, key := range groupKeys {
 		if quota, ok := parse([]byte(groups[key].String())); ok {
@@ -170,6 +179,57 @@ func findQuota(value any, depth int) (Quota, bool) {
 		}
 	}
 	return Quota{}, false
+}
+
+// findNeonEntitlement walks the same Relay document as findQuota and reads the
+// account attributes Google publishes next to the usage pools. A positive
+// signal is either a Neon consumer account or the Neon branding gate; an
+// explicit false for both is a negative signal. The result is nil when neither
+// field is present, so callers can fail closed instead of guessing.
+func findNeonEntitlement(value any, depth int) *bool {
+	if depth > 64 {
+		return nil
+	}
+	switch typed := value.(type) {
+	case string:
+		if !strings.Contains(typed, "isTierNeonConsumerAccount") &&
+			!strings.Contains(typed, "canSeeTierNeonLogo") {
+			return nil
+		}
+		var inner any
+		if err := json.Unmarshal([]byte(typed), &inner); err != nil {
+			return nil
+		}
+		return findNeonEntitlement(inner, depth+1)
+	case []any:
+		for _, item := range typed {
+			if entitled := findNeonEntitlement(item, depth+1); entitled != nil {
+				return entitled
+			}
+		}
+	case map[string]any:
+		var account, logo *bool
+		if attributes, ok := typed["accountAttributes"].(map[string]any); ok {
+			if value, ok := attributes["isTierNeonConsumerAccount"].(bool); ok {
+				account = &value
+			}
+		}
+		if gates, ok := typed["featureGates"].(map[string]any); ok {
+			if value, ok := gates["canSeeTierNeonLogo"].(bool); ok {
+				logo = &value
+			}
+		}
+		if account != nil || logo != nil {
+			entitled := (account != nil && *account) || (logo != nil && *logo)
+			return &entitled
+		}
+		for _, item := range typed {
+			if entitled := findNeonEntitlement(item, depth+1); entitled != nil {
+				return entitled
+			}
+		}
+	}
+	return nil
 }
 
 func parseUsageInfo(info map[string]any) (Quota, bool) {

@@ -531,6 +531,8 @@ func TestParseGeminiModelsShowsEntitledNeon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	entitled := true
+	applyGeminiNeonEntitlement(models, &entitled)
 	client := &Client{cachedModels: models}
 	infos := client.ListModels()
 	if len(infos) != 2 || infos[1].ID != "gemini-deeper-analysis-web" {
@@ -540,6 +542,43 @@ func TestParseGeminiModelsShowsEntitledNeon(t *testing.T) {
 		t.Fatalf("entitled model must resolve: %#v, %v", info, err)
 	}
 }
+
+func TestApplyGeminiNeonEntitlementHidesDeeperWithoutPositiveSignal(t *testing.T) {
+	newModels := func() []geminiModel {
+		return []geminiModel{
+			{ModelInfo: ModelInfo{ID: "gemini-auto-web", DisplayName: "Auto"}, ModelID: "auto", InternalName: "Auto"},
+			{ModelInfo: ModelInfo{ID: "gemini-everyday-help-web", DisplayName: "Everyday help"}, ModelID: "hydrogen", InternalName: "Hydrogen"},
+			{ModelInfo: ModelInfo{ID: "gemini-deeper-analysis-web", DisplayName: "Deeper analysis"}, ModelID: geminiDeeperModelID, InternalName: "Neon4p0"},
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		signal  *bool
+		wantIDs int
+	}{
+		{name: "unknown hides", signal: nil, wantIDs: 2},
+		{name: "explicit false hides", signal: boolPointer(false), wantIDs: 2},
+		{name: "explicit true keeps", signal: boolPointer(true), wantIDs: 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			models := newModels()
+			applyGeminiNeonEntitlement(models, tc.signal)
+			client := &Client{cachedModels: models}
+			if ids := client.ListModelsIDs(); len(ids) != tc.wantIDs {
+				t.Fatalf("ListModelsIDs = %#v, want %d models", ids, tc.wantIDs)
+			}
+			if tc.wantIDs == 2 {
+				for _, request := range []string{"gemini-deeper-analysis-web", "gemini-deeper-analysis-effort-high-web", geminiDeeperModelID} {
+					if _, err := client.ResolveModel(request); !IsModelUnavailable(err) {
+						t.Fatalf("ResolveModel(%q) error = %v, want ModelUnavailableError", request, err)
+					}
+				}
+			}
+		})
+	}
+}
+
+func boolPointer(value bool) *bool { return &value }
 
 func TestParseGeminiModelsUsesAccountThinkingLevels(t *testing.T) {
 	auto := modelRPCEntry("auto-hash", "Auto", "Auto", 6)

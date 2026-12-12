@@ -361,8 +361,12 @@ Google sign-in and the native model list.
 > start a new chat or compact the history and try again.
 >
 > **Deeper analysis (Neon)** is different. On accounts without Neon entitlement
-> the gateway hides it from the model list. A direct request for its ID still
-> returns HTTP `403` with
+> the gateway hides it from the model list. Entitlement comes from the account's
+> own Usage page: the row is kept only when Google reports
+> `accountAttributes.isTierNeonConsumerAccount` or
+> `featureGates.canSeeTierNeonLogo` as `true`. If that page cannot be read or
+> neither field is present, Deeper is hidden (fail-closed) rather than guessed
+> from the picker. A direct request for its ID still returns HTTP `403` with
 > `Deeper analysis (Neon) is not available for this Gemini account`; it does not
 > retry the canned reply or blame the conversation length. Choose **Auto** or
 > **Everyday help** on those accounts.

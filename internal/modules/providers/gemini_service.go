@@ -466,6 +466,25 @@ func (c *Client) refreshSessionToken(ctx context.Context) error {
 	c.buildLabel = buildLabel
 	c.sessionID = sessionID
 	c.language = language
+	c.mu.Unlock()
+
+	// The model policy can list Deeper analysis (Neon) even when Google refuses
+	// every generation for this account. The Usage page carries the account's
+	// positive Neon entitlement; without it, keep the unusable row out of the
+	// catalog. FetchQuota also refreshes the live cookies and its own cache.
+	quota, quotaErr := c.FetchQuota(ctx)
+	switch {
+	case quotaErr != nil:
+		c.log.Warn("Could not verify Gemini Neon entitlement; hiding Deeper analysis", zap.Error(quotaErr))
+	case quota.Stale:
+		c.log.Warn("Gemini usage snapshot is stale; using its last known Neon entitlement",
+			zap.String("error", quota.Error))
+	case quota.NeonEntitled == nil:
+		c.log.Warn("Gemini account did not report Neon entitlement; hiding Deeper analysis")
+	}
+	applyGeminiNeonEntitlement(models, quota.NeonEntitled)
+
+	c.mu.Lock()
 	c.cachedModels = models
 	c.healthy = true
 	c.mu.Unlock()
