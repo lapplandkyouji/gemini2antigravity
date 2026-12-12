@@ -28,24 +28,33 @@ type StreamEvent struct {
 // summary callbacks. The final *Response is the same object GenerateContent
 // would return, so callers can keep using its cleaned text and metadata.
 func (c *Client) GenerateContentStream(ctx context.Context, prompt string, onEvent func(StreamEvent) error, options ...GenerateOption) (*Response, error) {
-	return c.generateContentWithSink(ctx, prompt, nil, newStreamSink(onEvent), options...)
+	return c.generateContentWithSink(ctx, prompt, nil, newStreamSink(onEvent, c.errorReplies), options...)
 }
 
 // streamSink bridges Gemini Web's raw chunk callback to parsed StreamEvents.
-// It also remembers whether anything was emitted: once the client has seen a
-// delta, retrying the request would duplicate output, so the caller surfaces the
-// error instead.
+// Gemini Web sometimes returns a canned failure message as the answer. That
+// message must not reach the client before the generate loop can retry it, so
+// the first text is held until it can no longer be the prefix of one of the
+// configured error replies. Reasoning labels are still forwarded: they are
+// useful while a retry is being decided, and replaying them is harmless.
 type streamSink struct {
-	onEvent  func(StreamEvent) error
-	parser   *streamDeltaParser
-	emitted  bool
-	err      error
-	cancel   context.CancelFunc
-	finished bool
+	onEvent      func(StreamEvent) error
+	parser       *streamDeltaParser
+	errorReplies []string
+	pendingText  string
+	holdText     bool
+	suppressText bool
+	emittedText  bool
+	err          error
+	cancel       context.CancelFunc
+	finished     bool
 }
 
-func newStreamSink(onEvent func(StreamEvent) error) *streamSink {
-	s := &streamSink{onEvent: onEvent}
+func newStreamSink(onEvent func(StreamEvent) error, errorReplies []string) *streamSink {
+	s := &streamSink{
+		onEvent:      onEvent,
+		errorReplies: append([]string(nil), errorReplies...),
+	}
 	s.resetAttempt()
 	return s
 }
@@ -53,14 +62,23 @@ func newStreamSink(onEvent func(StreamEvent) error) *streamSink {
 func (s *streamSink) resetAttempt() {
 	s.parser = &streamDeltaParser{onEvent: s.emit}
 	s.finished = false
+	s.pendingText = ""
+	s.holdText = true
 }
 
 func (s *streamSink) emit(ev StreamEvent) error {
 	if s.onEvent == nil {
 		return nil
 	}
-	if ev.TextDelta != "" || ev.ReasoningDelta != "" {
-		s.emitted = true
+	if ev.TextDelta != "" {
+		return s.emitText(ev.TextDelta)
+	}
+	return s.deliver(ev)
+}
+
+func (s *streamSink) deliver(ev StreamEvent) error {
+	if s.onEvent == nil {
+		return nil
 	}
 	if err := s.onEvent(ev); err != nil {
 		s.err = err
@@ -70,6 +88,43 @@ func (s *streamSink) emit(ev StreamEvent) error {
 		return err
 	}
 	return nil
+}
+
+// emitText holds the opening text while it could still become a canned error
+// reply. Once it diverges, the held text is flushed once and later deltas pass
+// through immediately. Callers that ignore streamed text (the tool bridge)
+// suppress the flush entirely, which keeps a failed attempt retryable.
+func (s *streamSink) emitText(delta string) error {
+	if s.suppressText {
+		return nil
+	}
+	if !s.holdText {
+		s.emittedText = true
+		return s.deliver(StreamEvent{TextDelta: delta})
+	}
+	pending := s.pendingText + delta
+	if s.parser != nil && s.parser.text != "" && strings.HasSuffix(s.parser.text, delta) {
+		// The parser rewrites this field on revisions, so it is more accurate
+		// than appending deltas here.
+		pending = s.parser.text
+	}
+	s.pendingText = pending
+	if isErrorReplyPrefix(pending, s.errorReplies) {
+		return nil
+	}
+	return s.flushPendingText()
+}
+
+func (s *streamSink) flushPendingText() error {
+	if s.pendingText == "" {
+		s.holdText = false
+		return nil
+	}
+	text := s.pendingText
+	s.pendingText = ""
+	s.holdText = false
+	s.emittedText = true
+	return s.deliver(StreamEvent{TextDelta: text})
 }
 
 func (s *streamSink) feed(chunk []byte) {
@@ -121,6 +176,18 @@ func (s *streamSink) finish(resp *Response) error {
 			if err := s.parser.emit(StreamEvent{ReasoningDelta: rest}); err != nil {
 				return err
 			}
+		}
+	}
+
+	// A successful non-canned response must not leave a short held prefix
+	// behind. The canned case is normally rejected before finish, but keep the
+	// guard here so a direct caller cannot send the failure text either.
+	if isErrorReply(resp.Text, s.errorReplies) {
+		s.pendingText = ""
+		s.holdText = false
+	} else if !s.suppressText {
+		if err := s.flushPendingText(); err != nil {
+			return err
 		}
 	}
 

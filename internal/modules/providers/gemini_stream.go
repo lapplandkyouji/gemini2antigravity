@@ -212,6 +212,31 @@ func isErrorReply(text string, replies []string) bool {
 	return false
 }
 
+// isErrorReplyPrefix reports whether text can still become one of the canned
+// failure messages. It is used to hold streamed text until it is safe to send:
+// an empty or partial reply is held, while the canned reply plus any real
+// continuation is released so answers that merely quote the phrase survive.
+func isErrorReplyPrefix(text string, replies []string) bool {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return true
+	}
+	lower := strings.ToLower(text)
+	for _, r := range replies {
+		r = strings.ToLower(strings.TrimSpace(r))
+		if r == "" {
+			continue
+		}
+		if strings.HasPrefix(r, lower) {
+			return true
+		}
+		if strings.HasPrefix(lower, r) && strings.TrimSpace(lower[len(r):]) == "" {
+			return true
+		}
+	}
+	return false
+}
+
 // streamDebugLogger logs every received chunk when GEMINI_DEBUG_STREAM=1, which
 // helps capture new Gemini Web failure shapes.
 func (c *Client) streamDebugLogger() func(time.Duration, []byte) {

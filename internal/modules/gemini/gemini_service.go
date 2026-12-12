@@ -250,6 +250,12 @@ func (s *GeminiService) GenerateContentStream(ctx context.Context, modelID strin
 	}
 	opts := generationOptions(modelID, req, inputFiles)
 	toolsEnabled := req.HasToolsEnabled()
+	if toolsEnabled {
+		// The bridge consumes only the complete answer, so streamed text is
+		// never forwarded. Suppressing it keeps a retry after a partial answer
+		// from duplicating visible output.
+		opts = append(opts, providers.WithTextStreamingSuppressed())
+	}
 
 	var sawText, sawReasoning bool
 	emit := func(resp dto.GeminiGenerateResponse) bool {

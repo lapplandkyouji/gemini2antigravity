@@ -664,6 +664,7 @@ func (c *Client) generateContentWithSink(ctx context.Context, prompt string, met
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithCancel(ctx)
 		sink.cancel = cancel
+		sink.suppressText = config.SuppressTextStreaming
 		defer cancel()
 	}
 	// A picker variant carries its effort in the model ID because Antigravity
@@ -888,7 +889,7 @@ func (c *Client) generateContentWithSink(ctx context.Context, prompt string, met
 				zap.Int("attempt", attempt),
 				zap.Duration("elapsed", time.Since(httpStart)),
 			)
-			if sink != nil && sink.emitted {
+			if sink != nil && sink.emittedText {
 				return nil, lastErr
 			}
 			continue
@@ -905,7 +906,7 @@ func (c *Client) generateContentWithSink(ctx context.Context, prompt string, met
 		if parseErr != nil {
 			parseErr = annotateAttachmentError(parseErr, len(uploadedFiles))
 			lastErr = parseErr
-			if sink != nil && sink.emitted {
+			if sink != nil && sink.emittedText {
 				return nil, parseErr
 			}
 			var rejected *RequestRejectedError
@@ -928,8 +929,10 @@ func (c *Client) generateContentWithSink(ctx context.Context, prompt string, met
 			c.log.Warn("Gemini returned a canned error reply, retrying like Redo",
 				zap.String("reply", strings.TrimSpace(result.Text)),
 				zap.Int("attempt", attempt),
+				zap.Int("prompt_chars", len(prompt)),
+				zap.Bool("text_emitted", sink != nil && sink.emittedText),
 			)
-			if sink != nil && sink.emitted {
+			if sink != nil && sink.emittedText {
 				return nil, lastErr
 			}
 			continue
@@ -995,8 +998,12 @@ func (c *Client) generateContentWithSink(ctx context.Context, prompt string, met
 
 	c.log.Error("GenerateContent failed after all attempts",
 		zap.Int("attempts", maxAttempts),
+		zap.Int("prompt_chars", len(prompt)),
 		zap.Error(lastErr),
 	)
+	if errors.Is(lastErr, errGeminiErrorReply) {
+		return nil, fmt.Errorf("after %d attempts: %w; Gemini Web can return this when a conversation is very long, so start a new chat or compact the history", maxAttempts, lastErr)
+	}
 	return nil, fmt.Errorf("after %d attempts: %w", maxAttempts, lastErr)
 }
 

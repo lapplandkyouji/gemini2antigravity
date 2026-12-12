@@ -146,3 +146,24 @@ func TestIsErrorReply(t *testing.T) {
 		t.Error("empty pattern list must never match")
 	}
 }
+
+func TestIsErrorReplyPrefix(t *testing.T) {
+	cases := []struct {
+		text string
+		want bool
+	}{
+		{"", true},
+		{"I", true},
+		{"I seem to be encountering", true},
+		{"I seem to be encountering an error. Can I try something else for you?", true},
+		{"I seem to be encountering an error. Can I try something else for you?\n", true},
+		{"I seem to be encountering an error. Can I try something else for you? Extra", false},
+		{"I think this is a real answer", false},
+		{"OK", false},
+	}
+	for _, c := range cases {
+		if got := isErrorReplyPrefix(c.text, defaultErrorReplies); got != c.want {
+			t.Errorf("isErrorReplyPrefix(%q) = %v, want %v", c.text, got, c.want)
+		}
+	}
+}

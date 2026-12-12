@@ -120,6 +120,10 @@ type GenerateConfig struct {
 	Video                   *VideoConfig
 	Canvas                  bool
 	Music                   *MusicConfig
+	// SuppressTextStreaming is for callers that only consume the final
+	// response. It keeps streamed text out of the callback so a retry after a
+	// partial or failed stream cannot duplicate visible output.
+	SuppressTextStreaming bool
 }
 
 // InputFile is an in-memory file to upload with a generation request.
@@ -173,6 +177,15 @@ func WithInputFiles(files []InputFile) GenerateOption {
 func WithGeneratedImageDownload(download bool) GenerateOption {
 	return func(c *GenerateConfig) {
 		c.DownloadGeneratedImages = download
+	}
+}
+
+// WithTextStreamingSuppressed keeps text deltas out of the stream callback.
+// Use it when the caller parses the complete response instead of forwarding
+// live text, so a retry is still possible after a partial upstream answer.
+func WithTextStreamingSuppressed() GenerateOption {
+	return func(c *GenerateConfig) {
+		c.SuppressTextStreaming = true
 	}
 }
 
