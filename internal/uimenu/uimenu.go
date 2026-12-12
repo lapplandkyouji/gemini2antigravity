@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,11 +30,15 @@ import (
 var injectJS string
 
 const (
-	defaultGatewayURL = "http://127.0.0.1:4981"
-	scanInterval      = 3 * time.Second
-	refreshInterval   = 10 * time.Second
-	targetPrefix      = "https://127.0.0.1:"
-	debugPortFile     = "DevToolsActivePort"
+	defaultGatewayURL    = "http://127.0.0.1:4981"
+	scanInterval         = 3 * time.Second
+	refreshInterval      = 10 * time.Second
+	targetPrefix         = "https://127.0.0.1:"
+	debugPortFile        = "DevToolsActivePort"
+	defaultFiveHourLimit = 13
+	defaultWeeklyLimit   = 50
+	fiveHourLimitEnv     = "AGY_5H_LIMIT"
+	weeklyLimitEnv       = "AGY_WEEKLY_LIMIT"
 )
 
 // Options configures the injector. Zero values are safe.
@@ -75,6 +80,26 @@ func DefaultGatewayURL() string {
 	return LoopbackURL(os.Getenv("PORT"))
 }
 
+// budgetLimit reads a positive request budget from the environment. The model
+// picker labels the value as a local gateway budget, never as Google quota.
+func budgetLimit(name string, fallback int) string {
+	value := strings.TrimSpace(os.Getenv(name))
+	number, err := strconv.Atoi(value)
+	if err != nil || number <= 0 {
+		number = fallback
+	}
+	return strconv.Itoa(number)
+}
+
+// buildScript fills the placeholders in inject.js. Keeping this in one place
+// lets tests exercise the same substitution the injector uses at runtime.
+func buildScript(gateway string) string {
+	script := strings.ReplaceAll(injectJS, "__AGYB_GATEWAY_URL__", gateway)
+	script = strings.ReplaceAll(script, "__AGYB_5H_LIMIT__", budgetLimit(fiveHourLimitEnv, defaultFiveHourLimit))
+	script = strings.ReplaceAll(script, "__AGYB_WEEKLY_LIMIT__", budgetLimit(weeklyLimitEnv, defaultWeeklyLimit))
+	return script
+}
+
 // Run watches Antigravity's DevTools endpoint and keeps the injected menu
 // installed. It blocks until ctx is canceled.
 func Run(ctx context.Context, opts Options) {
@@ -82,7 +107,7 @@ func Run(ctx context.Context, opts Options) {
 	if gateway == "" {
 		gateway = defaultGatewayURL
 	}
-	script := strings.ReplaceAll(injectJS, "__AGYB_GATEWAY_URL__", gateway)
+	script := buildScript(gateway)
 	m := &manager{
 		script:  script,
 		clients: make(map[string]*cdpClient),

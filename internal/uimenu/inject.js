@@ -1,261 +1,382 @@
 // Injected into Antigravity's hub renderer by `agyb serve` over the Chrome
 // DevTools Protocol. It adds a "View Usage" item to the model picker and shows
-// local Gemini Web gateway usage in a flyout that follows the native design.
+// a flyout that mirrors the native quota panel: the same header, group titles,
+// limit rows, percentages, rings and reset text.
 //
-// This file is embedded in the agyb binary. __AGYB_GATEWAY_URL__ is replaced
-// with the local gateway origin before injection. It only reads local usage
-// metadata; it never touches prompts, replies, cookies or account identifiers.
+// Antigravity's native quota API is backed by Google Cloud and returns an empty
+// summary when the app runs through this gateway. The flyout therefore reports
+// a local rolling request budget (see AGY_5H_LIMIT and AGY_WEEKLY_LIMIT), not
+// Google quota. It only reads local usage metadata; it never touches prompts,
+// replies, cookies or account identifiers.
+//
+// This file is embedded in the agyb binary. The __AGYB_*__ placeholders are
+// replaced before injection.
 (() => {
   "use strict";
 
-  const GATEWAY = "__AGYB_GATEWAY_URL__";
+  const GATEWAY_DEFAULT = "__AGYB_GATEWAY_URL__";
+  const FIVE_HOUR_LIMIT_DEFAULT = "__AGYB_5H_LIMIT__";
+  const WEEKLY_LIMIT_DEFAULT = "__AGYB_WEEKLY_LIMIT__";
+
   const STYLE_ID = "agyb-usage-menu-style";
   const ROW_ID = "agyb-usage-menu-row";
   const POP_ID = "agyb-usage-menu-popover";
   const INSTALL_FLAG = "__agybUsageMenuInstalled";
+  const FIVE_HOURS = 5 * 60 * 60 * 1000;
+  const WEEK = 7 * 24 * 60 * 60 * 1000;
 
-  if (window[INSTALL_FLAG]) return;
+  const installed = window[INSTALL_FLAG];
+  if (installed && typeof installed.configure === "function") {
+    installed.configure(GATEWAY_DEFAULT, FIVE_HOUR_LIMIT_DEFAULT, WEEKLY_LIMIT_DEFAULT);
+    installed.ensure();
+    return;
+  }
+  if (installed) return;
+  window[INSTALL_FLAG] = true;
+
+  function normalizeGateway(value) {
+    return String(value || "").trim().replace(/\/+$/, "");
+  }
+
+  function positiveInt(value, fallback) {
+    const number = Number(value);
+    if (!Number.isFinite(number) || number <= 0) return fallback;
+    return Math.max(1, Math.round(number));
+  }
+
+  const SPEED_ICON =
+    "M479.04-325.92q33.58-1.08 49.27-24.23L689.64-583.84q8.59-12.93-1.95-23.47t-23.49-1.97L430.15-448.31q-23.54,15.69-25.42,48.27t19.42,53.88t54.88,20.23ZM480-780q39.46,0 75.42,7.15t70.12,22.08q12.15,4.85 24.19,17.31t6.15,23.61t-25.42,14.81t-32.31-1.19q-28.08-12.08-57.23-17.92T480-720q-133,0-226.5,93.5T160-400q0,42 11.5,83T204-240H756q23-38 33.5-79T800-404q0-28.31-5.65-58.12t-17.73-57.27q-4.85-12.77-2-24.92t13.46-20.13q9.85-7.25 21.51-4.02t16.5,14.15q17.31,37.69 25.31,74.19T860-405.23q0.62,54.31-12.23,102.65T809.08-208q-7.92,13-22.31,20.5T756-180H204q-16,0-30.19-7.69t-22.88-21.85Q128-249.54 114-296.77T100-400q0-78.38 29.74-147.37t81.19-120.85t120.99-81.82T480-780Zm4.31,295.69Z";
+  const CHEVRON_ICON = "M517.85-480l-184-184L376-706.15L602.15-480L376-253.85L333.85-296l184-184Z";
 
   function start() {
-    if (window[INSTALL_FLAG]) return;
-    window[INSTALL_FLAG] = true;
+    let gatewayUrl = normalizeGateway(GATEWAY_DEFAULT);
+    let fiveHourLimit = positiveInt(FIVE_HOUR_LIMIT_DEFAULT, 13);
+    let weeklyLimit = positiveInt(WEEKLY_LIMIT_DEFAULT, 50);
 
     const style = document.createElement("style");
     style.id = STYLE_ID;
     style.textContent = `
-      #${ROW_ID} {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin: 4px 8px 2px;
-        padding: 6px 8px;
-        border-radius: 8px;
-        color: var(--foreground, #fff);
-        font-size: 14px;
-        cursor: default;
-        user-select: none;
-      }
-      #${ROW_ID}:hover, #${ROW_ID}[data-open="true"] { background: var(--secondary, rgba(255,255,255,.075)); }
-      #${ROW_ID} .agyb-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      #${ROW_ID} svg { flex: none; opacity: .9; }
-      .agyb-usage-sep { margin: 4px 8px 2px; border-top: 1px solid var(--border, rgba(255,255,255,.06)); }
+      #${ROW_ID} { display: flex; flex-direction: column; }
       #${POP_ID} {
         position: fixed;
         z-index: 2147483000;
         width: 320px;
-        max-height: 420px;
-        overflow: auto;
+        max-width: calc(100vw - 16px);
+        max-height: 320px;
+        overflow-x: hidden;
+        overflow-y: auto;
         box-sizing: border-box;
-        padding: 10px 12px 12px;
-        border-radius: 12px;
-        background: var(--card, #131317);
-        color: var(--foreground, #fff);
-        border: 1px solid var(--border, rgba(255,255,255,.08));
-        box-shadow: 0 12px 32px rgba(0,0,0,.45);
+        background-color: var(--card, #131317);
         font-family: inherit;
-        font-size: 13px;
-        line-height: 1.45;
         text-align: left;
+        overscroll-behavior: contain;
       }
-      #${POP_ID} .agyb-pop-title { color: var(--muted-foreground, #87888F); font-size: 12px; font-weight: 500; margin: 0 2px 8px; }
-      #${POP_ID} .agyb-group { margin-top: 10px; }
-      #${POP_ID} .agyb-group-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; margin: 0 2px 4px; }
-      #${POP_ID} .agyb-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; flex: none; }
-      #${POP_ID} .agyb-row { display: flex; align-items: center; gap: 10px; padding: 3px 2px; }
-      #${POP_ID} .agyb-row-label { color: var(--muted-foreground, #87888F); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      #${POP_ID} .agyb-value { color: var(--foreground, #fff); font-variant-numeric: tabular-nums; white-space: nowrap; }
-      #${POP_ID} .agyb-ring { width: 14px; height: 14px; flex: none; }
-      #${POP_ID} .agyb-ring circle { fill: none; stroke-width: 3.4; }
-      #${POP_ID} .agyb-ring .bg { stroke: rgba(255,255,255,.14); }
-      #${POP_ID} .agyb-ring .fg { stroke: #4ade80; transform: rotate(-90deg); transform-origin: 50% 50%; stroke-linecap: butt; }
-      #${POP_ID} .agyb-foot { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--border, rgba(255,255,255,.06)); display: flex; justify-content: space-between; gap: 8px; color: var(--muted-foreground, #87888F); font-size: 11px; }
-      #${POP_ID} a { color: inherit; text-decoration: none; }
-      #${POP_ID} a:hover { color: var(--foreground, #fff); }
-      #${POP_ID} .agyb-error { color: #f87171; padding: 6px 2px; }
-      #${POP_ID} .agyb-muted { color: var(--muted-foreground, #87888F); }
+      .agyb-quota-spinner {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        flex: none;
+        border-radius: 9999px;
+        border: 2px solid currentColor;
+        border-top-color: transparent;
+        animation: agyb-quota-spin 0.8s linear infinite;
+      }
+      .agyb-quota-spinner-lg { width: 20px; height: 20px; }
+      @keyframes agyb-quota-spin { to { transform: rotate(360deg); } }
     `;
 
-    function num(value) {
-      return Number(value || 0).toLocaleString();
+    function element(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
     }
-    function tokens(value) {
-      const n = Number(value || 0);
-      if (n < 10000) return num(n);
-      return new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(n);
+
+    function icon(pathData, size, className) {
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("xmlns", ns);
+      svg.setAttribute("width", String(size));
+      svg.setAttribute("height", String(size));
+      svg.setAttribute("viewBox", "0 -960 960 960");
+      svg.setAttribute("fill", "currentColor");
+      svg.setAttribute("aria-hidden", "true");
+      if (className) svg.setAttribute("class", className);
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", pathData);
+      svg.append(path);
+      return svg;
     }
-    function shortModel(id) {
-      const name = String(id || "unknown")
-        .replace(/^gemini-/, "")
-        .replace(/-web$/, "")
-        .replace(/-/g, " ");
-      return name.replace(/\b\w/g, (c) => c.toUpperCase());
+
+    function formatReset(resetAt) {
+      if (!resetAt) return "";
+      const diff = resetAt - Date.now();
+      if (diff <= 0) return "Resets in <1m";
+      const totalMinutes = Math.floor(diff / 60000);
+      const days = Math.floor(totalMinutes / 1440);
+      const hours = Math.floor((totalMinutes % 1440) / 60);
+      const minutes = totalMinutes % 60;
+      if (days > 0) return "Resets in " + (hours > 0 ? days + "d " + hours + "h" : days + "d");
+      if (hours > 0) return "Resets in " + (minutes > 0 ? hours + "h " + minutes + "m" : hours + "h");
+      if (minutes > 0) return "Resets in " + minutes + "m";
+      return "Resets in <1m";
     }
-    function shortEffort(value) {
-      const effort = String(value || "").trim();
-      return effort ? effort.charAt(0).toUpperCase() + effort.slice(1) : "";
-    }
-    function statsFromRecent(recent, ms) {
-      const cutoff = Date.now() - ms;
-      const out = { requests: 0, errors: 0, total_tokens: 0 };
-      for (const entry of recent || []) {
-        const time = new Date(entry.time).getTime();
-        if (!Number.isFinite(time) || time < cutoff) continue;
-        out.requests += 1;
-        if (entry.status === "error") out.errors += 1;
-        out.total_tokens += Number(entry.total_tokens) || 0;
+
+    function recentTotals(data, spanMs) {
+      const totals = { requests: 0, errors: 0, total_tokens: 0 };
+      const now = Date.now();
+      for (const entry of data.recent || []) {
+        const time = Date.parse(entry.time);
+        if (!Number.isFinite(time) || time > now || now - time > spanMs) continue;
+        totals.requests += 1;
+        if (entry.status === "error") totals.errors += 1;
+        totals.total_tokens += Number(entry.total_tokens) || 0;
       }
-      return out;
+      return totals;
     }
-    function windowStats(data, key, ms) {
-      const windows = data.windows || {};
-      const value = windows[key];
+
+    function windowTotals(data, key, spanMs) {
+      const value = data.windows && data.windows[key];
       if (value && typeof value.requests === "number") return value;
-      return statsFromRecent(data.recent, ms);
+      return recentTotals(data, spanMs);
     }
-    function successRate(stats) {
-      if (!stats.requests) return 1;
-      return Math.max(0, Math.min(1, 1 - stats.errors / stats.requests));
+
+    function windowReset(data, key, spanMs) {
+      const value = data.windows && data.windows[key];
+      if (value && value.resets_at) {
+        const time = Date.parse(value.resets_at);
+        if (Number.isFinite(time)) return time;
+      }
+      let oldest = 0;
+      const now = Date.now();
+      for (const entry of data.recent || []) {
+        const time = Date.parse(entry.time);
+        if (!Number.isFinite(time) || time > now || now - time > spanMs) continue;
+        if (!oldest || time < oldest) oldest = time;
+      }
+      return oldest ? oldest + spanMs : 0;
     }
 
     function ring(fraction) {
-      const C = 2 * Math.PI * 5.5;
-      const f = Math.max(0, Math.min(1, fraction));
+      const radius = 13;
+      const circumference = 2 * Math.PI * radius;
+      const value = Math.max(0, Math.min(1, fraction));
+      const color =
+        value < 0.1
+          ? "stroke-red-500 dark:stroke-red-600"
+          : value < 0.25
+            ? "stroke-yellow-500 dark:stroke-yellow-600"
+            : "stroke-green-500 dark:stroke-green-600";
+
+      const wrapper = element(
+        "div",
+        "relative rounded-full bg-muted/20 dark:bg-muted/10 flex items-center justify-center flex-shrink-0 w-4 h-4",
+      );
       const ns = "http://www.w3.org/2000/svg";
       const svg = document.createElementNS(ns, "svg");
-      svg.setAttribute("viewBox", "0 0 14 14");
-      svg.setAttribute("class", "agyb-ring");
-      svg.setAttribute("aria-label", "Success rate");
-      const bg = document.createElementNS(ns, "circle");
-      bg.setAttribute("cx", "7");
-      bg.setAttribute("cy", "7");
-      bg.setAttribute("r", "5.5");
-      bg.setAttribute("class", "bg");
-      const fg = document.createElementNS(ns, "circle");
-      fg.setAttribute("cx", "7");
-      fg.setAttribute("cy", "7");
-      fg.setAttribute("r", "5.5");
-      fg.setAttribute("class", "fg");
-      fg.setAttribute("stroke-dasharray", String(C));
-      fg.setAttribute("stroke-dashoffset", String(C - f * C));
-      svg.append(bg, fg);
-      return svg;
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("viewBox", "0 0 32 32");
+      svg.setAttribute("shape-rendering", "geometricPrecision");
+      svg.setAttribute("class", "w-full h-full transform -rotate-90");
+
+      const track = document.createElementNS(ns, "circle");
+      track.setAttribute("cx", "16");
+      track.setAttribute("cy", "16");
+      track.setAttribute("r", String(radius));
+      track.setAttribute("fill", "transparent");
+      track.setAttribute("stroke", "currentColor");
+      track.setAttribute("stroke-opacity", "0.4");
+      track.setAttribute("class", "text-muted-foreground");
+      track.setAttribute("stroke-width", "3");
+
+      const progress = document.createElementNS(ns, "circle");
+      progress.setAttribute("data-testid", "quota-progress-circle");
+      progress.setAttribute("cx", "16");
+      progress.setAttribute("cy", "16");
+      progress.setAttribute("r", String(radius));
+      progress.setAttribute("fill", "transparent");
+      progress.setAttribute("class", color);
+      progress.setAttribute("stroke-width", "4");
+      progress.setAttribute("stroke-dasharray", String(circumference));
+      progress.setAttribute("stroke-dashoffset", String(circumference - value * circumference));
+      progress.setAttribute("stroke-linecap", "butt");
+
+      svg.append(track, progress);
+      wrapper.append(svg);
+      return wrapper;
     }
-    function usageRow(label, value, ringNode) {
-      const row = document.createElement("div");
-      row.className = "agyb-row";
-      const labelNode = document.createElement("span");
-      labelNode.className = "agyb-row-label";
-      labelNode.textContent = label;
-      const valueNode = document.createElement("span");
-      valueNode.className = "agyb-value";
-      valueNode.textContent = value;
-      row.append(labelNode, valueNode);
-      if (ringNode) row.append(ringNode);
+
+    function limitRow(label, totals, limit, resetAt) {
+      const used = Number(totals.requests) || 0;
+      const fraction = Math.max(0, Math.min(1, 1 - used / limit));
+      const percent = Math.round(fraction * 100);
+
+      const row = element(
+        "div",
+        "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-2 py-1 rounded-md text-sm",
+      );
+      row.append(element("span", "truncate text-muted-foreground", label));
+
+      const right = element("span", "flex items-center justify-end gap-1.5");
+      right.append(
+        element(
+          "span",
+          percent <= 20 ? "font-medium text-warning" : "text-muted-foreground",
+          percent + "% left",
+        ),
+      );
+      right.append(ring(fraction));
+      row.append(right);
+
+      let subtext = formatReset(resetAt);
+      if (!subtext && used === 0) subtext = "No requests in this window";
+      if (subtext) row.append(element("span", "col-span-2 truncate text-muted-foreground", subtext));
       return row;
     }
-    function group(titleText) {
-      const box = document.createElement("div");
-      box.className = "agyb-group";
-      const title = document.createElement("div");
-      title.className = "agyb-group-title";
-      title.textContent = titleText;
-      box.append(title);
-      return box;
-    }
 
-    function buildPopover(data) {
-      const pop = document.createElement("div");
-      pop.id = POP_ID;
-      pop.setAttribute("role", "dialog");
-      pop.setAttribute("aria-label", "Gemini Web Gateway usage");
+    function buildPanel(data) {
+      const panel = element("div", "flex flex-col min-h-0 select-none");
+      panel.setAttribute("data-testid", "model-quota-panel");
 
-      const title = document.createElement("div");
-      title.className = "agyb-pop-title";
-      title.textContent = "Usage";
-      pop.append(title);
+      const header = element(
+        "div",
+        "flex items-center justify-between gap-2 px-2 pb-1 text-sm font-medium text-muted-foreground",
+      );
+      header.append(element("span", "", "Usage"));
+      header.append(element("span", "flex w-3 h-3 shrink-0 items-center justify-center"));
+      panel.append(header);
 
-      const h5 = windowStats(data, "last_5h", 5 * 3600 * 1000);
-      const d7 = windowStats(data, "last_7d", 7 * 24 * 3600 * 1000);
+      const body = element("div", "flex flex-col gap-1 min-h-0");
+      const group = element("div", "flex flex-col gap-px p-1");
+      group.append(element("div", "text-sm px-2 pb-0 pt-1 text-foreground font-medium select-none", "Gemini Models"));
 
-      const windows = group("Gemini Web Gateway");
-      const dot = document.createElement("span");
-      dot.className = "agyb-live-dot";
-      windows.querySelector(".agyb-group-title").prepend(dot);
-      windows.append(usageRow("5-hour window", `${num(h5.requests)} req · ${tokens(h5.total_tokens)} tok`, ring(successRate(h5))));
-      windows.append(usageRow("Weekly window", `${num(d7.requests)} req · ${tokens(d7.total_tokens)} tok`, ring(successRate(d7))));
-      pop.append(windows);
+      const weekly = windowTotals(data, "last_7d", WEEK);
+      const fiveHour = windowTotals(data, "last_5h", FIVE_HOURS);
+      group.append(
+        limitRow("Weekly limit", weekly, weeklyLimit, windowReset(data, "last_7d", WEEK)),
+        limitRow("5h limit", fiveHour, fiveHourLimit, windowReset(data, "last_5h", FIVE_HOURS)),
+      );
+      body.append(group);
+      panel.append(body);
 
-      const models = group("By model");
-      const rows = (data.by_model || []).slice(0, 5);
-      if (rows.length === 0) {
-        const empty = document.createElement("div");
-        empty.className = "agyb-row agyb-muted";
-        empty.textContent = "No requests yet.";
-        models.append(empty);
-      }
-      for (const row of rows) {
-        const effort = shortEffort(row.effort);
-        models.append(usageRow(
-          shortModel(row.model) + (effort ? " · " + effort : ""),
-          `${num(row.requests)} req · ${tokens(row.total_tokens)} tok`,
-        ));
-      }
-      pop.append(models);
-
-      const foot = document.createElement("div");
-      foot.className = "agyb-foot";
-      const updated = document.createElement("span");
-      updated.textContent = data.generated_at ? "Updated " + new Date(data.generated_at).toLocaleTimeString() : "";
+      const note = element(
+        "div",
+        "truncate px-2 pb-1 pt-1 text-[11px] leading-tight text-muted-foreground",
+      );
+      note.style.opacity = "0.65";
       const link = document.createElement("a");
-      link.href = GATEWAY.replace(/\/+$/, "") + "/usage";
+      link.href = gatewayUrl + "/usage";
       link.target = "_blank";
       link.rel = "noreferrer";
-      link.textContent = "Open full dashboard ↗";
-      foot.append(updated, link);
-      pop.append(foot);
-      return pop;
+      link.className = "underline-offset-2 hover:text-foreground hover:underline";
+      link.textContent = "Local gateway budget";
+      note.append(link, document.createTextNode(" · " + weeklyLimit + "/week · " + fiveHourLimit + "/5h"));
+      panel.append(note);
+      return panel;
+    }
+
+    function buildLoading() {
+      const panel = element("div", "flex flex-col min-h-0 select-none");
+      panel.setAttribute("data-testid", "model-quota-panel");
+      const header = element(
+        "div",
+        "flex items-center justify-between gap-2 px-2 pb-1 text-sm font-medium text-muted-foreground",
+      );
+      header.append(element("span", "", "Usage"));
+      const slot = element("span", "flex w-3 h-3 shrink-0 items-center justify-center");
+      slot.append(element("span", "agyb-quota-spinner"));
+      header.append(slot);
+      panel.append(header);
+
+      const status = element(
+        "div",
+        "flex flex-col items-center justify-center gap-2 py-8 text-sm text-muted-foreground",
+      );
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+      status.append(element("span", "agyb-quota-spinner agyb-quota-spinner-lg"), element("span", "", "Refreshing..."));
+      panel.append(status);
+      return panel;
+    }
+
+    function buildError(error) {
+      const panel = element("div", "flex flex-col min-h-0 select-none");
+      panel.setAttribute("data-testid", "model-quota-panel");
+      const header = element(
+        "div",
+        "flex items-center justify-between gap-2 px-2 pb-1 text-sm font-medium text-muted-foreground",
+      );
+      header.append(element("span", "", "Usage"));
+      panel.append(header);
+      const message = element(
+        "div",
+        "px-3 py-4 text-sm text-muted-foreground text-center",
+        "No usage information available.",
+      );
+      message.title = error && error.message ? String(error.message) : String(error || "");
+      panel.append(message);
+      return panel;
     }
 
     let hideTimer = null;
     let refreshTimer = null;
+    let currentPop = null;
     let currentRow = null;
 
     function closePopover() {
-      const pop = document.getElementById(POP_ID);
-      if (pop) pop.remove();
-      if (currentRow) currentRow.dataset.open = "false";
-      currentRow = null;
+      if (hideTimer) {
+        clearTimeout(hideTimer);
+        hideTimer = null;
+      }
       if (refreshTimer) {
         clearInterval(refreshTimer);
         refreshTimer = null;
       }
+      if (currentPop) currentPop.remove();
+      if (currentRow) delete currentRow.dataset.highlighted;
+      currentPop = null;
+      currentRow = null;
     }
+
     function scheduleClose() {
       if (hideTimer) clearTimeout(hideTimer);
       hideTimer = setTimeout(closePopover, 220);
     }
+
     function keepOpen() {
       if (hideTimer) {
         clearTimeout(hideTimer);
         hideTimer = null;
       }
     }
+
     function position(pop, row) {
-      const rect = row.getBoundingClientRect();
-      const width = 320;
-      pop.style.top = Math.max(8, Math.min(rect.top, window.innerHeight - 440)) + "px";
-      let left = rect.right + 8;
-      if (left + width > window.innerWidth - 8) left = rect.left - width - 8;
-      if (left < 8) left = Math.max(8, window.innerWidth - width - 8);
-      pop.style.left = left + "px";
+      const rowRect = row.getBoundingClientRect();
+      const popRect = pop.getBoundingClientRect();
+      const margin = 8;
+      let top = rowRect.top;
+      if (top + popRect.height > window.innerHeight - margin) {
+        top = window.innerHeight - popRect.height - margin;
+      }
+      if (top < margin) top = margin;
+      let left = rowRect.right + margin;
+      if (left + popRect.width > window.innerWidth - margin) {
+        left = rowRect.left - popRect.width - margin;
+      }
+      if (left < margin) {
+        left = Math.max(margin, Math.min(window.innerWidth - popRect.width - margin, rowRect.left));
+      }
+      pop.style.top = Math.round(top) + "px";
+      pop.style.left = Math.round(left) + "px";
     }
 
     async function fetchUsage() {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 3000);
       try {
-        const response = await fetch(GATEWAY.replace(/\/+$/, "") + "/usage.json", {
+        const response = await fetch(gatewayUrl + "/usage.json", {
           cache: "no-store",
+          headers: { Accept: "application/json" },
           signal: controller.signal,
         });
         if (!response.ok) throw new Error("HTTP " + response.status);
@@ -265,96 +386,178 @@
       }
     }
 
+    async function refreshOpen() {
+      const pop = currentPop;
+      const row = currentRow;
+      if (!pop || !row) return;
+      if (!document.body.contains(row)) {
+        closePopover();
+        return;
+      }
+      try {
+        const data = await fetchUsage();
+        if (currentPop !== pop) return;
+        pop.replaceChildren(buildPanel(data));
+      } catch (error) {
+        if (currentPop !== pop) return;
+        pop.replaceChildren(buildError(error));
+      }
+      position(pop, row);
+    }
+
     async function openPopover(row) {
       keepOpen();
+      if (currentPop && currentRow === row) return;
       closePopover();
       currentRow = row;
-      row.dataset.open = "true";
-      const pop = document.createElement("div");
-      pop.id = POP_ID;
-      pop.textContent = "Loading…";
-      document.body.append(pop);
-      position(pop, row);
+      row.dataset.highlighted = "true";
 
-      const load = async () => {
-        if (!document.body.contains(row)) {
-          closePopover();
-          return;
+      const pop = element(
+        "div",
+        "agy-overlay surface-glass bg-card text-foreground rounded-[10px] border border-border shadow-md outline-none no-focus-ring",
+      );
+      pop.id = POP_ID;
+      pop.setAttribute("role", "dialog");
+      pop.setAttribute("aria-label", "Usage");
+      pop.style.visibility = "hidden";
+      pop.append(buildLoading());
+      document.body.append(pop);
+      currentPop = pop;
+      position(pop, row);
+      pop.style.visibility = "";
+
+      pop.addEventListener("mouseenter", keepOpen);
+      pop.addEventListener("mouseleave", scheduleClose);
+      pop.addEventListener("pointerdown", (event) => event.stopPropagation());
+      pop.addEventListener("click", (event) => event.stopPropagation());
+
+      await refreshOpen();
+      if (currentPop === pop) refreshTimer = setInterval(refreshOpen, 5000);
+    }
+
+    function findFooter(panel) {
+      for (const child of panel.children) {
+        if (
+          child.classList.contains("flex") &&
+          child.classList.contains("flex-col") &&
+          child.classList.contains("gap-0.5")
+        ) {
+          return child;
         }
-        try {
-          const data = await fetchUsage();
-          const fresh = buildPopover(data);
-          position(fresh, row);
-          pop.replaceWith(fresh);
-          fresh.addEventListener("mouseenter", keepOpen);
-          fresh.addEventListener("mouseleave", scheduleClose);
-        } catch (error) {
-          pop.replaceChildren();
-          const message = document.createElement("div");
-          message.className = "agyb-error";
-          message.textContent = "Gateway offline: " + (error && error.message ? error.message : error);
-          pop.append(message);
-        }
-      };
-      await load();
-      if (document.body.contains(pop)) {
-        refreshTimer = setInterval(load, 5000);
       }
+      const footer = element("div", "flex flex-col gap-0.5");
+      panel.append(footer);
+      return footer;
     }
 
     function makeRow() {
-      const wrap = document.createElement("div");
-      const sep = document.createElement("div");
-      sep.className = "agyb-usage-sep";
-      const row = document.createElement("div");
-      row.id = ROW_ID;
+      const wrap = element("div", "flex flex-col");
+      wrap.id = ROW_ID;
+      const separator = element("div", "h-px bg-border my-1 -mx-1 shrink-0");
+      separator.setAttribute("aria-hidden", "true");
+
+      const row = element(
+        "div",
+        "agy-overlay-item group w-full pr-2 pl-2 text-left text-compact cursor-pointer outline-none no-focus-ring transition-colors select-none flex items-center rounded-md pointer-coarse:min-h-11 py-1 gap-1.5 text-secondary-foreground justify-between hover:bg-secondary hover:text-foreground focus:bg-secondary focus:text-foreground data-[highlighted]:bg-secondary data-[highlighted]:text-foreground",
+      );
       row.setAttribute("role", "menuitem");
       row.tabIndex = 0;
-      row.innerHTML = `
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M20.38 8.57l-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.28-10.43z"></path>
-          <path d="M10.59 15.41a2 2 0 0 0 2.83 0l5.66-8.49-8.49 5.66a2 2 0 0 0 0 2.83z"></path>
-        </svg>
-        <span class="agyb-row-label">View Usage</span>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="opacity:.6">
-          <path d="M9.29 6.71a1 1 0 0 1 1.42 0l5 5a1 1 0 0 1 0 1.41l-5 5a1 1 0 1 1-1.42-1.41L13.59 12l-4.3-4.29a1 1 0 0 1 0-1.42z"></path>
-        </svg>`;
-      row.addEventListener("mouseenter", () => openPopover(row));
+      row.setAttribute("data-testid", "agyb-model-selector-view-usage");
+
+      const label = element("span", "flex items-center gap-1.5 min-w-0 flex-1 truncate");
+      label.append(icon(SPEED_ICON, 16), element("span", "text-sm flex-1", "View Usage"));
+      row.append(label);
+      row.append(icon(CHEVRON_ICON, 18, "shrink-0 opacity-50"));
+
+      row.addEventListener("mouseenter", () => {
+        void openPopover(row);
+      });
       row.addEventListener("mouseleave", scheduleClose);
-      row.addEventListener("mousedown", (event) => event.stopPropagation());
+      row.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      });
       row.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        openPopover(row);
+        void openPopover(row);
       });
-      row.addEventListener("focus", () => openPopover(row));
-      wrap.append(sep, row);
+      row.addEventListener("focus", () => {
+        void openPopover(row);
+      });
+      row.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          void openPopover(row);
+        }
+      });
+
+      wrap.append(separator, row);
       return wrap;
     }
 
     function ensureRow() {
       if (!document.body) return;
-      const existing = document.getElementById(ROW_ID);
-      if (existing) {
-        if (!document.body.contains(existing)) closePopover();
-        return;
-      }
       const panel = document.querySelector('[data-testid="model-selector-panel"]');
       if (!panel) {
         closePopover();
         return;
       }
-      const scroller = panel.querySelector('[data-testid="model-selector-header"]')?.parentElement;
-      if (!scroller) return;
-      scroller.append(makeRow());
+      const existing = document.getElementById(ROW_ID);
+      if (existing && panel.contains(existing)) return;
+      if (existing) existing.remove();
+      closePopover();
+
+      const footer = findFooter(panel);
+      if (footer.querySelector('[data-testid="model-selector-view-usage"]')) return;
+      footer.prepend(makeRow());
+    }
+
+    function configure(gateway, fiveHour, weekly) {
+      const nextGateway = normalizeGateway(gateway);
+      const nextFiveHour = positiveInt(fiveHour, fiveHourLimit);
+      const nextWeekly = positiveInt(weekly, weeklyLimit);
+      if (nextGateway === gatewayUrl && nextFiveHour === fiveHourLimit && nextWeekly === weeklyLimit) return;
+      gatewayUrl = nextGateway;
+      fiveHourLimit = nextFiveHour;
+      weeklyLimit = nextWeekly;
+      if (currentPop) void refreshOpen();
+    }
+
+    let ensureTimer = null;
+    function scheduleEnsure() {
+      if (ensureTimer) return;
+      ensureTimer = setTimeout(() => {
+        ensureTimer = null;
+        ensureRow();
+      }, 100);
     }
 
     document.head.append(style);
-    const observer = new MutationObserver(() => ensureRow());
+    const observer = new MutationObserver(scheduleEnsure);
     observer.observe(document.body, { childList: true, subtree: true });
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") closePopover();
-    }, true);
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape") closePopover();
+      },
+      true,
+    );
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (!currentPop) return;
+        if (currentPop.contains(event.target)) return;
+        if (currentRow && currentRow.contains(event.target)) return;
+        closePopover();
+      },
+      true,
+    );
+    window.addEventListener("resize", () => {
+      if (currentPop && currentRow) position(currentPop, currentRow);
+    });
+
+    window[INSTALL_FLAG] = { configure, ensure: ensureRow };
     ensureRow();
   }
 

@@ -88,13 +88,18 @@ function summarize(entries) {
     source: 'file',
     totals: emptyTotals(),
     today: emptyTotals(),
-    windows: { last_5h: emptyTotals(), last_7d: emptyTotals() },
+    windows: {
+      last_5h: { ...emptyTotals(), resets_at: null },
+      last_7d: { ...emptyTotals(), resets_at: null },
+    },
     by_model: [],
     by_day: [],
     recent: [],
   };
   const byModel = new Map();
   const byDay = new Map();
+  let oldest5h = 0;
+  let oldest7d = 0;
   for (const entry of entries) {
     const normalized = {
       time: entry.time || now.toISOString(),
@@ -112,8 +117,14 @@ function summarize(entries) {
     if (localDay(normalized.time) === todayKey) addEntry(summary.today, normalized);
     const entryTime = new Date(normalized.time).getTime();
     if (Number.isFinite(entryTime) && entryTime <= now.getTime()) {
-      if (entryTime >= now.getTime() - 5 * 3600 * 1000) addEntry(summary.windows.last_5h, normalized);
-      if (entryTime >= now.getTime() - 7 * 24 * 3600 * 1000) addEntry(summary.windows.last_7d, normalized);
+      if (entryTime >= now.getTime() - 5 * 3600 * 1000) {
+        addEntry(summary.windows.last_5h, normalized);
+        if (!oldest5h || entryTime < oldest5h) oldest5h = entryTime;
+      }
+      if (entryTime >= now.getTime() - 7 * 24 * 3600 * 1000) {
+        addEntry(summary.windows.last_7d, normalized);
+        if (!oldest7d || entryTime < oldest7d) oldest7d = entryTime;
+      }
     }
 
     const modelKey = `${normalized.model}\u0000${normalized.effort}`;
@@ -143,6 +154,8 @@ function summarize(entries) {
     (a, b) => b.requests - a.requests || a.model.localeCompare(b.model) || a.effort.localeCompare(b.effort),
   );
   summary.by_day = [...byDay.values()].sort((a, b) => b.day.localeCompare(a.day));
+  if (oldest5h) summary.windows.last_5h.resets_at = new Date(oldest5h + 5 * 3600 * 1000).toISOString();
+  if (oldest7d) summary.windows.last_7d.resets_at = new Date(oldest7d + 7 * 24 * 3600 * 1000).toISOString();
   summary.recent = summary.recent.slice(-100).reverse();
   return summary;
 }

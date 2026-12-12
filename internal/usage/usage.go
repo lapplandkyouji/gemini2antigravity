@@ -67,12 +67,19 @@ type DayTotals struct {
 	Totals
 }
 
+// WindowTotals is one rolling window. ResetsAt is when the oldest request in
+// the window leaves it; it is omitted when the window has no requests.
+type WindowTotals struct {
+	Totals
+	ResetsAt time.Time `json:"resets_at,omitempty"`
+}
+
 // Windows holds rolling usage for the model picker. Gemini Web does not expose
 // an official quota, so these are observed request/token counts rather than a
 // claim about the account's remaining allowance.
 type Windows struct {
-	Last5h Totals `json:"last_5h"`
-	Last7d Totals `json:"last_7d"`
+	Last5h WindowTotals `json:"last_5h"`
+	Last7d WindowTotals `json:"last_7d"`
 }
 
 // Summary is the complete dashboard payload.
@@ -210,6 +217,7 @@ func Summarize(entries []Entry, path string, now time.Time) Summary {
 	cutoff7d := now.Add(-7 * 24 * time.Hour)
 	byModel := make(map[string]*ModelTotals)
 	byDay := make(map[string]*DayTotals)
+	var oldest5h, oldest7d time.Time
 	for _, entry := range entries {
 		summary.Totals.add(entry)
 		if entry.Time.Local().Format("2006-01-02") == today {
@@ -218,9 +226,15 @@ func Summarize(entries []Entry, path string, now time.Time) Summary {
 		if !entry.Time.IsZero() && !entry.Time.After(now) {
 			if entry.Time.After(cutoff5h) {
 				summary.Windows.Last5h.add(entry)
+				if oldest5h.IsZero() || entry.Time.Before(oldest5h) {
+					oldest5h = entry.Time
+				}
 			}
 			if entry.Time.After(cutoff7d) {
 				summary.Windows.Last7d.add(entry)
+				if oldest7d.IsZero() || entry.Time.Before(oldest7d) {
+					oldest7d = entry.Time
+				}
 			}
 		}
 		modelKey := entry.Model + "\x00" + entry.Effort
@@ -238,6 +252,12 @@ func Summarize(entries []Entry, path string, now time.Time) Summary {
 			byDay[day] = dayRow
 		}
 		dayRow.Totals.add(entry)
+	}
+	if !oldest5h.IsZero() {
+		summary.Windows.Last5h.ResetsAt = oldest5h.Add(5 * time.Hour)
+	}
+	if !oldest7d.IsZero() {
+		summary.Windows.Last7d.ResetsAt = oldest7d.Add(7 * 24 * time.Hour)
 	}
 	for _, row := range byModel {
 		summary.ByModel = append(summary.ByModel, *row)
