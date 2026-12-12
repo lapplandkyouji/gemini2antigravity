@@ -797,9 +797,13 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ---
 
-## 👤 Author
+## 👤 Maintainer
 
-- **Nguyễn Tuấn Thành** ([@ntthanh2603](https://github.com/ntthanh2603))
+- **lapplandkyouji** ([@lapplandkyouji](https://github.com/lapplandkyouji)) — owner and maintainer
+
+## 📜 Credits
+
+- Based on **gemini-web-to-api** by **Nguyễn Tuấn Thành** ([@ntthanh2603](https://github.com/ntthanh2603)).
 
 ---
 
