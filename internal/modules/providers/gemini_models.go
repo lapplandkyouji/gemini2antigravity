@@ -109,7 +109,11 @@ type geminiModel struct {
 	Capacity      int
 	CapacityField int
 	ModelNumber   int
-	Aliases       []string
+	// InternalName is the protocol-level family name, for example "Neon4p0".
+	// The public display name follows the page language, so it is not a stable
+	// way to recognise a model across locales.
+	InternalName string
+	Aliases      []string
 }
 
 var (
@@ -293,7 +297,7 @@ func parseGeminiModelsReport(body []byte) ([]geminiModel, []string, error) {
 			models = append(models, geminiModel{
 				ModelInfo: ModelInfo{ID: name, DisplayName: display, Created: time.Now().Unix(), OwnedBy: "google", Provider: "gemini"},
 				ModelID:   modelID, Capacity: capacity, CapacityField: capacityField,
-				ModelNumber: modelNumber, Aliases: aliases,
+				ModelNumber: modelNumber, InternalName: geminiFirstString(fields, 16, 8), Aliases: aliases,
 			})
 			seen[modelID] = true
 			publicNames[name] = true

@@ -94,6 +94,10 @@ func (h *OpenAIController) logRequestError(msg string, err error, model string) 
 		h.log.Warn(msg, zap.Error(err), zap.String("model", model))
 		return
 	}
+	if providers.IsModelUnavailable(err) {
+		h.log.Warn(msg, zap.Error(err), zap.String("model", model))
+		return
+	}
 	h.log.Error(msg, zap.Error(err), zap.String("model", model))
 }
 
@@ -109,6 +113,9 @@ func openAIRequestError(c fiber.Ctx, err error) error {
 	if errors.As(err, &rejected) && rejected.IsInvalidRequest() {
 		// The same request fails on every attempt and every account.
 		return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorToResponse(err, "invalid_request_error"))
+	}
+	if providers.IsModelUnavailable(err) {
+		return c.Status(fiber.StatusForbidden).JSON(utils.ErrorToResponse(err, "permission_error"))
 	}
 	if errors.Is(err, ErrInvalidToolCall) {
 		// Gemini answered, but not with a usable tool call; clients may retry.

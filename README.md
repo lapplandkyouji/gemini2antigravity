@@ -340,6 +340,13 @@ Google sign-in and the native model list.
 > without sending the failure text to the client. If a conversation keeps
 > failing after the retries, it is usually too long for the upstream model:
 > start a new chat or compact the history and try again.
+>
+> **Deeper analysis (Neon)** is different. Some accounts can select it in the
+> Gemini Web picker even though Google refuses every request to it. The gateway
+> sends one request, then returns HTTP `403` with
+> `Deeper analysis (Neon) is not available for this Gemini account`; it does not
+> retry the canned reply or blame the conversation length. Choose **Auto** or
+> **Everyday help** on those accounts.
 
 ---
 

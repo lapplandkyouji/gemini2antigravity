@@ -7,6 +7,7 @@ import (
 
 	common "gemini-web-to-api/internal/commons/utils"
 	"gemini-web-to-api/internal/modules/claude/dto"
+	"gemini-web-to-api/internal/modules/providers"
 	"gemini-web-to-api/internal/server"
 
 	"github.com/gofiber/fiber/v3"
@@ -120,11 +121,17 @@ func (h *ClaudeController) HandleMessages(c fiber.Ctx) error {
 				return common.SendSSEChunk(w, h.log, ev.Type, ev) == nil
 			})
 			if err != nil {
-				h.log.Error("GenerateMessageStream failed", zap.Error(err), zap.String("model", req.Model))
+				errorType := "api_error"
+				if providers.IsModelUnavailable(err) {
+					errorType = "permission_error"
+					h.log.Warn("GenerateMessageStream model unavailable", zap.Error(err), zap.String("model", req.Model))
+				} else {
+					h.log.Error("GenerateMessageStream failed", zap.Error(err), zap.String("model", req.Model))
+				}
 				errEv := dto.StreamEvent{
 					Type: "error",
 					Error: &dto.Error{
-						Type:    "api_error",
+						Type:    errorType,
 						Message: err.Error(),
 					},
 				}
@@ -141,6 +148,13 @@ func (h *ClaudeController) HandleMessages(c fiber.Ctx) error {
 
 	response, err := h.service.GenerateMessage(ctx, req)
 	if err != nil {
+		if providers.IsModelUnavailable(err) {
+			h.log.Warn("GenerateMessage model unavailable", zap.Error(err), zap.String("model", req.Model))
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+				"type":  "error",
+				"error": fiber.Map{"type": "permission_error", "message": err.Error()},
+			})
+		}
 		h.log.Error("GenerateMessage failed", zap.Error(err), zap.String("model", req.Model))
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"type":  "error",

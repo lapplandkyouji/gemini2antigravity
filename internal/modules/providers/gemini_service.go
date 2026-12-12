@@ -716,6 +716,7 @@ func (c *Client) generateContentWithSink(ctx context.Context, prompt string, met
 		zap.String("model", selectedModel.ID), zap.String("model_id", selectedModel.ModelID),
 		zap.Int("capacity", selectedModel.Capacity), zap.Int("capacity_field", selectedModel.CapacityField),
 		zap.Int("model_number", selectedModel.ModelNumber), zap.Int("thinking_level", thinkingLevel))
+	deeperAnalysis := isDeeperAnalysisModel(selectedModel)
 
 	uploadedFiles, err := c.uploadRequestFiles(ctx, config, cookieHdr)
 	if err != nil {
@@ -778,6 +779,12 @@ func (c *Client) generateContentWithSink(ctx context.Context, prompt string, met
 	maxAttempts := c.maxRetries
 	// A retried video/music request could start (and bill) a second generation.
 	if maxAttempts <= 0 || config.Video != nil || config.Music != nil {
+		maxAttempts = 1
+	}
+	// Deeper analysis (Neon) is advertised by the picker on accounts that are
+	// not entitled to it. Every request comes back as a canned failure, so one
+	// attempt is enough to report the real problem.
+	if deeperAnalysis {
 		maxAttempts = 1
 	}
 
@@ -852,6 +859,9 @@ func (c *Client) generateContentWithSink(ctx context.Context, prompt string, met
 				zap.String("body_snippet", string(bodySnippet)),
 				zap.Int("attempt", attempt),
 			)
+			if deeperAnalysis && (httpResp.StatusCode == http.StatusForbidden || httpResp.StatusCode == http.StatusNotFound) {
+				return nil, newModelUnavailableError(selectedModel)
+			}
 			if httpResp.StatusCode >= 500 {
 				continue
 			}
@@ -910,13 +920,23 @@ func (c *Client) generateContentWithSink(ctx context.Context, prompt string, met
 				return nil, parseErr
 			}
 			var rejected *RequestRejectedError
-			if errors.As(parseErr, &rejected) && !rejected.Retryable() {
-				c.log.Warn("Gemini rejected the request; not retrying",
-					zap.Int("status", rejected.Code),
-					zap.Int("attempt", attempt),
-					zap.Int("prompt_chars", len(prompt)),
-				)
-				return nil, parseErr
+			if errors.As(parseErr, &rejected) {
+				if deeperAnalysis {
+					c.log.Warn("Deeper analysis rejected the request; treating the model as unavailable",
+						zap.Int("status", rejected.Code),
+						zap.Int("attempt", attempt),
+						zap.Int("prompt_chars", len(prompt)),
+					)
+					return nil, newModelUnavailableError(selectedModel)
+				}
+				if !rejected.Retryable() {
+					c.log.Warn("Gemini rejected the request; not retrying",
+						zap.Int("status", rejected.Code),
+						zap.Int("attempt", attempt),
+						zap.Int("prompt_chars", len(prompt)),
+					)
+					return nil, parseErr
+				}
 			}
 			c.log.Warn("Failed to parse response, will retry",
 				zap.Error(parseErr),
@@ -925,6 +945,16 @@ func (c *Client) generateContentWithSink(ctx context.Context, prompt string, met
 			continue
 		}
 		if isErrorReply(result.Text, c.errorReplies) {
+			if deeperAnalysis {
+				c.log.Warn("Deeper analysis is not available for this account; not retrying",
+					zap.String("model", selectedModel.ID),
+					zap.String("model_id", selectedModel.ModelID),
+					zap.Int("attempt", attempt),
+					zap.Int("prompt_chars", len(prompt)),
+					zap.Bool("text_emitted", sink != nil && sink.emittedText),
+				)
+				return nil, newModelUnavailableError(selectedModel)
+			}
 			lastErr = fmt.Errorf("%w: %q", errGeminiErrorReply, strings.TrimSpace(result.Text))
 			c.log.Warn("Gemini returned a canned error reply, retrying like Redo",
 				zap.String("reply", strings.TrimSpace(result.Text)),

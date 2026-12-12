@@ -152,6 +152,10 @@ func (h *GeminiController) HandleV1BetaGenerateContent(c fiber.Ctx) error {
 		if err.Error() == "empty content" {
 			return c.Status(fiber.StatusBadRequest).JSON(common.ErrorToResponse(err, "invalid_request_error"))
 		}
+		if providers.IsModelUnavailable(err) {
+			h.log.Warn("GenerateContent model unavailable", zap.Error(err), zap.String("model", model))
+			return c.Status(fiber.StatusForbidden).JSON(common.ErrorToResponse(err, "permission_error"))
+		}
 		h.log.Error("GenerateContent failed", zap.Error(err), zap.String("model", model))
 		return c.Status(fiber.StatusInternalServerError).JSON(common.ErrorToResponse(err, "api_error"))
 	}
@@ -203,11 +207,17 @@ func (h *GeminiController) HandleV1BetaStreamGenerateContent(c fiber.Ctx) error 
 			return common.SendStreamChunk(w, h.log, resp) == nil
 		})
 		if err != nil {
-			h.log.Error("GenerateContentStream failed", zap.Error(err), zap.String("model", model))
-			if useSSE {
-				_ = common.SendSSEEvent(w, h.log, common.ErrorToResponse(err, "api_error"))
+			errorType := "api_error"
+			if providers.IsModelUnavailable(err) {
+				errorType = "permission_error"
+				h.log.Warn("GenerateContentStream model unavailable", zap.Error(err), zap.String("model", model))
 			} else {
-				_ = common.SendStreamChunk(w, h.log, common.ErrorToResponse(err, "api_error"))
+				h.log.Error("GenerateContentStream failed", zap.Error(err), zap.String("model", model))
+			}
+			if useSSE {
+				_ = common.SendSSEEvent(w, h.log, common.ErrorToResponse(err, errorType))
+			} else {
+				_ = common.SendStreamChunk(w, h.log, common.ErrorToResponse(err, errorType))
 			}
 		}
 	})

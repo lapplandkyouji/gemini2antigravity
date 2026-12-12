@@ -34,3 +34,10 @@ func TestOpenAIRequestErrorUnknownModelStays400(t *testing.T) {
 		t.Fatalf("status = %d, want 400", got)
 	}
 }
+
+func TestOpenAIRequestErrorUnavailableModelIs403(t *testing.T) {
+	err := &providers.ModelUnavailableError{Model: "Deeper analysis (Neon)"}
+	if got := statusFor(t, err); got != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", got)
+	}
+}
