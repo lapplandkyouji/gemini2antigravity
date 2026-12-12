@@ -256,6 +256,26 @@ It is a Node sidecar built on Antigravity's sidecar SDK; it does not patch or
 modify the App binary. Use `--no-usage-panel` to skip it. `uninstall` removes
 the panel and its sidecar state, unless you pass `--keep-usage-panel`.
 
+#### Usage in the model picker
+
+On Windows, `agyb install` also adds `--remote-debugging-port=0` to the
+Antigravity shortcuts (Start Menu, Desktop and taskbar pins). `agyb serve` reads
+the chosen port from `%APPDATA%\Antigravity\DevToolsActivePort` and injects a
+**View Usage** row into the model picker. Its flyout shows rolling 5-hour and
+weekly request/token totals, per-model usage and a success ring, all read from
+the local `/usage.json`.
+
+This is runtime DOM injection over Chromium's loopback-only DevTools endpoint:
+the App binary, `app.asar` and the language server are not modified. The native
+Google quota panel stays hidden in gateway mode because it reports Google cloud
+quota, not gateway usage, and the flyout never invents a "percent left" number.
+
+Use `--no-usage-menu` to skip the shortcut change, `--keep-usage-menu` on
+`uninstall` to leave it in place, or `AGY_UI_MENU=0` when running `agyb serve`
+to disable injection. If you start Antigravity by another method, add
+`--remote-debugging-port=0` to that command yourself. `AGY_ANTIGRAVITY_DEBUG_PORT`
+overrides the detected port, and `AGY_UI_MENU_DEBUG=1` logs attach/detach events.
+
 ### Multiple Google accounts
 
 The Gemini cookie is shared by the browser session, but the account is selected
@@ -292,8 +312,9 @@ at the very end so the hub still treats them as custom models.
 `uninstall` removes only `gateway` and `models`; plugins, sidecars and
 userSettings are preserved. It also puts back the previous Conversation steps
 preference if it is still the verbose value the installer set, then forgets the
-restore record. Restart the App to return to Google sign-in and the native
-model list.
+restore record. On Windows it restores the original Antigravity shortcut
+arguments too, unless you pass `--keep-usage-menu`. Restart the App to return to
+Google sign-in and the native model list.
 
 > Free-tier accounts still obey Gemini Web quotas. Keep the installer's
 > conservative defaults: one request at a time, a 128k context and a 65k output
@@ -307,7 +328,7 @@ model list.
 
 - 🌉 **Universal AI Bridge**: One server, three protocols (OpenAI, Claude, Gemini)
 - 🧩 **Antigravity App + CLI**: gateway-mode installer with Web-suffixed model IDs, Low/Medium/High effort variants in the model picker, automatic config backup, verbose thought summaries when the Gemini Web model returns them, and a clean uninstall that restores native models
-- 📊 **Local Usage Viewer**: an in-App side panel, `/usage` dashboard and `agyb usage` show request, error, prompt, completion, thought and total-token counts per model and per day without storing prompts or account data
+- 📊 **Local Usage Viewer**: a **View Usage** flyout in the model picker, an in-App side panel, `/usage` dashboard and `agyb usage` show request, error, prompt, completion, thought and total-token counts per model and per day without storing prompts or account data
 - 🔌 **Drop-in Replacement**: Works with existing OpenAI / Claude / Gemini SDKs
 - 🔄 **Smart Session Management**: Auto-rotates cookies to keep sessions alive
 - ⚡ **High Performance**: Built with Go and Fiber for speed
@@ -369,6 +390,9 @@ Image, video and music generation report no token counts.
 | `GEMINI_MAX_GAP_MS`       | ❌ No    | `0`     | Upper bound of the random pause before each upstream call; `0` disables the pacing |
 | `GEMINI_DEBUG_STREAM`     | ❌ No    | —       | Set to `1` to log every StreamGenerate chunk (for capturing new Gemini Web failure shapes) |
 | `AGY_USAGE_PATH`          | ❌ No    | `~/.gemini/agyb/usage.jsonl` | Where `agyb` appends metadata-only usage entries |
+| `AGY_UI_MENU`             | No    | `1`     | Set to `0` to disable the model picker **View Usage** injection |
+| `AGY_UI_MENU_DEBUG`       | No    | -       | Set to `1` to log DevTools attach/detach events                  |
+| `AGY_ANTIGRAVITY_DEBUG_PORT` | No | auto    | Override the port read from `%APPDATA%\Antigravity\DevToolsActivePort` |
 | `PORT`                    | ❌ No    | `4981`  | Server port                                                      |
 | `RATE_LIMIT_ENABLED`      | ❌ No    | `false` | Enable or disable rate limiting                                  |
 | `RATE_LIMIT_WINDOW_MS`    | ❌ No    | `60000` | Rate limit time window in milliseconds                           |

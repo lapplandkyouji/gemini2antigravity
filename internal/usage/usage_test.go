@@ -69,6 +69,28 @@ func TestStoreRecordsAndSummarizesEntries(t *testing.T) {
 	if len(summary.Recent) != 3 || summary.Recent[0].Model != "gemini-everyday-help-web" {
 		t.Fatalf("recent = %#v, want newest first", summary.Recent)
 	}
+	if summary.Windows.Last5h.Requests != 2 || summary.Windows.Last5h.Errors != 1 {
+		t.Fatalf("last 5h = %#v, want the two newest entries", summary.Windows.Last5h)
+	}
+	if summary.Windows.Last7d.Requests != 3 {
+		t.Fatalf("last 7d = %#v, want all three entries", summary.Windows.Last7d)
+	}
+}
+
+func TestSummarizeWindowsIgnoreFutureAndZeroTimes(t *testing.T) {
+	now := time.Date(2026, 12, 12, 15, 0, 0, 0, time.Local)
+	summary := Summarize([]Entry{
+		{Time: now.Add(2 * time.Hour), Status: "ok"},
+		{Time: time.Time{}, Status: "ok"},
+		{Time: now.Add(-6 * time.Hour), Status: "ok"},
+		{Time: now.Add(-6 * 24 * time.Hour), Status: "ok"},
+	}, "", now)
+	if summary.Windows.Last5h.Requests != 0 {
+		t.Fatalf("last 5h = %#v, want no requests", summary.Windows.Last5h)
+	}
+	if summary.Windows.Last7d.Requests != 2 {
+		t.Fatalf("last 7d = %#v, want the two past entries", summary.Windows.Last7d)
+	}
 }
 
 func TestStoreSkipsMalformedLines(t *testing.T) {

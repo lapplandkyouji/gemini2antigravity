@@ -7,6 +7,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -23,6 +24,7 @@ import (
 	"gemini-web-to-api/internal/modules"
 	"gemini-web-to-api/internal/server"
 	"gemini-web-to-api/internal/setup"
+	"gemini-web-to-api/internal/uimenu"
 	usagepkg "gemini-web-to-api/internal/usage"
 	"gemini-web-to-api/pkg/logger"
 
@@ -70,7 +72,7 @@ Run "agyb install -h" for install flags.
 }
 
 func runServer() {
-	fx.New(
+	app := fx.New(
 		fx.Provide(
 			configs.New,
 			func(cfg *configs.Config) (*zap.Logger, error) {
@@ -79,8 +81,32 @@ func runServer() {
 		),
 		server.Module,
 		modules.Module,
+		fx.Invoke(startUsageMenu),
 		fx.NopLogger,
-	).Run()
+	)
+	app.Run()
+}
+
+// startUsageMenu injects the gateway usage item into Antigravity's model
+// picker. It is best-effort: the gateway keeps serving when the app is not
+// running, the DevTools port is closed, or AGY_UI_MENU=0.
+func startUsageMenu(cfg *configs.Config, lc fx.Lifecycle) {
+	if !uimenu.Enabled() {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	lc.Append(fx.Hook{
+		OnStart: func(context.Context) error {
+			go uimenu.Run(ctx, uimenu.Options{
+				GatewayURL: uimenu.LoopbackURL(cfg.Server.Port),
+			})
+			return nil
+		},
+		OnStop: func(context.Context) error {
+			cancel()
+			return nil
+		},
+	})
 }
 
 func runInstall(args []string) int {
@@ -98,6 +124,7 @@ func runInstall(args []string) int {
 	fs.StringVar(&opts.ThinkingLevel, "thinking-level", setup.DefaultThinkingLevel, "thinking level: low, medium or high")
 	fs.BoolVar(&opts.GatewayOnly, "gateway-only", false, "write only the gateway block and let Antigravity use the live catalog")
 	fs.BoolVar(&opts.NoUsagePanel, "no-usage-panel", false, "skip the in-App usage side panel plugin")
+	fs.BoolVar(&opts.NoUsageMenu, "no-usage-menu", false, "skip the model picker View Usage item")
 	fs.BoolVar(&opts.Force, "force", false, "write even if Antigravity is running")
 	fs.BoolVar(&opts.DryRun, "dry-run", false, "print the merged config without writing")
 	var modelList string
@@ -121,6 +148,7 @@ func runUninstall(args []string) int {
 	var opts setup.UninstallOptions
 	fs.StringVar(&opts.ConfigPath, "config", "", "Antigravity config path")
 	fs.BoolVar(&opts.KeepUsagePanel, "keep-usage-panel", false, "keep the in-App usage side panel plugin")
+	fs.BoolVar(&opts.KeepUsageMenu, "keep-usage-menu", false, "keep the model picker View Usage item")
 	fs.BoolVar(&opts.Force, "force", false, "write even if Antigravity is running")
 	fs.BoolVar(&opts.DryRun, "dry-run", false, "print the result without writing")
 	if err := fs.Parse(args); err != nil {

@@ -88,6 +88,7 @@ function summarize(entries) {
     source: 'file',
     totals: emptyTotals(),
     today: emptyTotals(),
+    windows: { last_5h: emptyTotals(), last_7d: emptyTotals() },
     by_model: [],
     by_day: [],
     recent: [],
@@ -109,6 +110,11 @@ function summarize(entries) {
     };
     addEntry(summary.totals, normalized);
     if (localDay(normalized.time) === todayKey) addEntry(summary.today, normalized);
+    const entryTime = new Date(normalized.time).getTime();
+    if (Number.isFinite(entryTime) && entryTime <= now.getTime()) {
+      if (entryTime >= now.getTime() - 5 * 3600 * 1000) addEntry(summary.windows.last_5h, normalized);
+      if (entryTime >= now.getTime() - 7 * 24 * 3600 * 1000) addEntry(summary.windows.last_7d, normalized);
+    }
 
     const modelKey = `${normalized.model}\u0000${normalized.effort}`;
     let modelRow = byModel.get(modelKey);

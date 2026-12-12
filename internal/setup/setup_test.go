@@ -82,6 +82,25 @@ func TestChooseDefaultModelUsesEffortVariant(t *testing.T) {
 	}
 }
 
+func TestDefaultModelForInstallKeepsTheUsersPick(t *testing.T) {
+	models := []Model{
+		{ModelID: "gemini-auto-effort-high-web", ThinkingLevel: "high"},
+		{ModelID: "gemini-deeper-analysis-effort-high-web", ThinkingLevel: "high"},
+	}
+	raw := map[string]any{"models": map[string]any{
+		"defaultModelId": "gemini-deeper-analysis-effort-high-web",
+	}}
+	if got := defaultModelForInstall(raw, models, "", "high"); got != "gemini-deeper-analysis-effort-high-web" {
+		t.Fatalf("defaultModelForInstall() = %q, want the existing default", got)
+	}
+	if got := defaultModelForInstall(raw, models, "gemini-auto", "high"); got != "gemini-auto-effort-high-web" {
+		t.Fatalf("defaultModelForInstall() = %q, want the explicit request", got)
+	}
+	if got := defaultModelForInstall(map[string]any{}, models, "", "high"); got != "gemini-auto-effort-high-web" {
+		t.Fatalf("defaultModelForInstall() = %q, want the first effort match", got)
+	}
+}
+
 func TestToConfigModelsAdvertisesEffortVariants(t *testing.T) {
 	got := toConfigModels(modelInfo{ID: "gemini-3-flash-web", DisplayName: "Gemini 3 Flash"}, InstallOptions{
 		MaxTokens:       128000,

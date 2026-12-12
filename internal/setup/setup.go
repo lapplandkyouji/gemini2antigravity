@@ -70,6 +70,7 @@ type InstallOptions struct {
 	ThinkingLevel   string
 	GatewayOnly     bool
 	NoUsagePanel    bool
+	NoUsageMenu     bool
 	Force           bool
 	DryRun          bool
 }
@@ -77,6 +78,7 @@ type InstallOptions struct {
 type UninstallOptions struct {
 	ConfigPath     string
 	KeepUsagePanel bool
+	KeepUsageMenu  bool
 	Force          bool
 	DryRun         bool
 }
@@ -203,7 +205,7 @@ func Install(opts InstallOptions) error {
 		if len(models.List) == 0 {
 			return errors.New("no models found; use --gateway-only to install without a model list")
 		}
-		models.DefaultModelID = chooseDefaultModel(models.List, opts.DefaultModel, opts.ThinkingLevel)
+		models.DefaultModelID = defaultModelForInstall(raw, models.List, opts.DefaultModel, opts.ThinkingLevel)
 	}
 
 	raw["gateway"] = Gateway{
@@ -242,6 +244,11 @@ func Install(opts InstallOptions) error {
 	if err := writeObjectAtomic(opts.ConfigPath, raw); err != nil {
 		return err
 	}
+	menuShortcuts := 0
+	var menuErr error
+	if !opts.NoUsageMenu {
+		menuShortcuts, menuErr = installUsageMenuShortcuts(opts.ConfigPath)
+	}
 
 	fmt.Printf("Installed Antigravity gateway at %s\n", opts.URL)
 	fmt.Printf("Config: %s\n", opts.ConfigPath)
@@ -253,7 +260,20 @@ func Install(opts InstallOptions) error {
 	fmt.Println("Reasoning: verbose view enabled (thoughts appear when Gemini Web returns them)")
 	if panelDir != "" {
 		fmt.Printf("Usage panel: %s\n", panelDir)
-		fmt.Println("  Open it in a conversation: side panel > Plugins > Gateway Usage")
+		fmt.Println("  Side pane: Plugins > Gateway Usage")
+	}
+	if !opts.NoUsageMenu {
+		switch {
+		case menuErr != nil:
+			fmt.Printf("Usage menu: warning: %v\n", menuErr)
+			fmt.Println("  Start Antigravity with --remote-debugging-port=0 to enable it.")
+		case menuShortcuts > 0:
+			fmt.Printf("Usage menu: enabled in %d Antigravity shortcut(s)\n", menuShortcuts)
+			fmt.Println("  Model picker: View Usage")
+		default:
+			fmt.Println("Usage menu: no Antigravity shortcut found")
+			fmt.Println("  Start Antigravity with --remote-debugging-port=0 to enable it.")
+		}
 	}
 	fmt.Println("Restart Antigravity to load the new configuration.")
 	return nil
@@ -402,9 +422,22 @@ func Uninstall(opts UninstallOptions) error {
 			return fmt.Errorf("remove usage panel: %w", err)
 		}
 	}
+	restoredShortcuts := 0
+	var shortcutErr error
+	if !opts.KeepUsageMenu {
+		restoredShortcuts, shortcutErr = restoreUsageMenuShortcuts(opts.ConfigPath)
+	}
 	fmt.Printf("Removed gateway and models from %s\n", opts.ConfigPath)
 	if removePanel {
 		fmt.Println("Removed the in-App usage panel.")
+	}
+	if !opts.KeepUsageMenu {
+		switch {
+		case shortcutErr != nil:
+			fmt.Printf("Could not restore Antigravity shortcuts: %v\n", shortcutErr)
+		case restoredShortcuts > 0:
+			fmt.Printf("Restored the original arguments for %d Antigravity shortcut(s).\n", restoredShortcuts)
+		}
 	}
 	if state != nil {
 		fmt.Println("Restored the previous Conversation steps preference.")
@@ -643,6 +676,24 @@ func modelBaseName(modelID string) string {
 		base = modelID
 	}
 	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(base), "-web"))
+}
+
+// existingDefaultModelID reads the model the user already selected. Reinstalling
+// without --default-model should not silently switch their picker to model[0].
+func existingDefaultModelID(raw map[string]any) string {
+	models, ok := raw["models"].(map[string]any)
+	if !ok {
+		return ""
+	}
+	id, _ := models["defaultModelId"].(string)
+	return strings.TrimSpace(id)
+}
+
+func defaultModelForInstall(raw map[string]any, models []Model, requested, effort string) string {
+	if strings.TrimSpace(requested) == "" {
+		requested = existingDefaultModelID(raw)
+	}
+	return chooseDefaultModel(models, requested, effort)
 }
 
 // chooseDefaultModel selects the variant for the requested model at the

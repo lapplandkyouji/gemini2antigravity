@@ -67,12 +67,21 @@ type DayTotals struct {
 	Totals
 }
 
+// Windows holds rolling usage for the model picker. Gemini Web does not expose
+// an official quota, so these are observed request/token counts rather than a
+// claim about the account's remaining allowance.
+type Windows struct {
+	Last5h Totals `json:"last_5h"`
+	Last7d Totals `json:"last_7d"`
+}
+
 // Summary is the complete dashboard payload.
 type Summary struct {
 	GeneratedAt time.Time     `json:"generated_at"`
 	Path        string        `json:"path,omitempty"`
 	Totals      Totals        `json:"totals"`
 	Today       Totals        `json:"today"`
+	Windows     Windows       `json:"windows"`
 	ByModel     []ModelTotals `json:"by_model"`
 	ByDay       []DayTotals   `json:"by_day"`
 	Recent      []Entry       `json:"recent"`
@@ -197,12 +206,22 @@ func Summarize(entries []Entry, path string, now time.Time) Summary {
 	summary.ByModel = make([]ModelTotals, 0, 4)
 	summary.ByDay = make([]DayTotals, 0, 4)
 	today := now.Format("2006-01-02")
+	cutoff5h := now.Add(-5 * time.Hour)
+	cutoff7d := now.Add(-7 * 24 * time.Hour)
 	byModel := make(map[string]*ModelTotals)
 	byDay := make(map[string]*DayTotals)
 	for _, entry := range entries {
 		summary.Totals.add(entry)
 		if entry.Time.Local().Format("2006-01-02") == today {
 			summary.Today.add(entry)
+		}
+		if !entry.Time.IsZero() && !entry.Time.After(now) {
+			if entry.Time.After(cutoff5h) {
+				summary.Windows.Last5h.add(entry)
+			}
+			if entry.Time.After(cutoff7d) {
+				summary.Windows.Last7d.add(entry)
+			}
 		}
 		modelKey := entry.Model + "\x00" + entry.Effort
 		modelRow := byModel[modelKey]
