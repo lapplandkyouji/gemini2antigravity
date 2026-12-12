@@ -72,6 +72,8 @@ func (c *Client) fetchQuota(ctx context.Context, fetchedAt time.Time) (usage.Quo
 				return usage.Quota{}, ctx.Err()
 			case <-time.After(400 * time.Millisecond):
 			}
+			// The previous attempt may have refreshed __Secure-1PSIDTS.
+			cookieHeader, _ = c.quotaSession()
 		}
 		quota, err := c.fetchQuotaOnce(ctx, endpoint, cookieHeader, fetchedAt)
 		if err == nil {
@@ -97,6 +99,10 @@ func (c *Client) fetchQuotaOnce(ctx context.Context, endpoint, cookieHeader stri
 		return usage.Quota{}, fmt.Errorf("could not reach gemini web usage page: %w", err)
 	}
 	defer response.Body.Close()
+	// A page load can rotate __Secure-1PSIDTS just like a generation request.
+	// Keep the live session in sync so the next generation does not send the
+	// cookie Google just replaced.
+	c.adoptResponseCookies(cookieHeader, response.Cookies())
 
 	body, err := io.ReadAll(io.LimitReader(response.Body, quotaPageLimit))
 	if err != nil {
