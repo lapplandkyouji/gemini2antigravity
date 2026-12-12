@@ -96,10 +96,15 @@ func (h *GeminiController) HandleV1BetaModels(c fiber.Ctx) error {
 	availableModels := h.service.ListModels()
 	var geminiModels []dto.GeminiModel
 	for _, m := range availableModels {
+		thinkingLevels := m.ThinkingLevels
+		if thinkingLevels != nil {
+			thinkingLevels = append([]string{}, thinkingLevels...)
+		}
 		geminiModels = append(geminiModels, dto.GeminiModel{
 			Name:                       "models/" + m.ID,
 			DisplayName:                m.DisplayName,
 			SupportedGenerationMethods: []string{"generateContent", "streamGenerateContent"},
+			ThinkingLevels:             thinkingLevels,
 		})
 	}
 	return c.JSON(dto.GeminiModelsResponse{Models: geminiModels})
@@ -118,6 +123,7 @@ func (h *GeminiController) HandleV1BetaModel(c fiber.Ctx) error {
 		Name:                       "models/" + model.ID,
 		DisplayName:                model.DisplayName,
 		SupportedGenerationMethods: []string{"generateContent", "streamGenerateContent"},
+		ThinkingLevels:             append([]string{}, model.ThinkingLevels...),
 	})
 }
 

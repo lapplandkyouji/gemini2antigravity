@@ -1,8 +1,11 @@
 package setup
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -125,6 +128,79 @@ func TestToConfigModelsAdvertisesEffortVariants(t *testing.T) {
 	base := toConfigModel(modelInfo{ID: "gemini-x-web", DisplayName: "Gemini X (web)"}, InstallOptions{})
 	if base.DisplayName != "Gemini X (web)" {
 		t.Fatalf("display name was duplicated: %q", base.DisplayName)
+	}
+}
+
+func TestToConfigModelsUsesReportedThinkingLevels(t *testing.T) {
+	got := toConfigModels(modelInfo{
+		ID: "gemini-auto-web", DisplayName: "Auto",
+		ThinkingLevels: []string{"low", "high"},
+	}, InstallOptions{})
+	if len(got) != 2 {
+		t.Fatalf("variants = %#v, want only the reported levels", got)
+	}
+	for i, level := range []string{"low", "high"} {
+		if got[i].ModelID != "gemini-auto-effort-"+level+"-web" || got[i].ThinkingLevel != level {
+			t.Fatalf("variant %d = %#v, want %s", i, got[i], level)
+		}
+	}
+
+	plain := toConfigModels(modelInfo{ID: "gemini-auto-web", DisplayName: "Auto", ThinkingLevels: []string{}}, InstallOptions{})
+	if len(plain) != 1 {
+		t.Fatalf("no-level variants = %#v, want one plain entry", plain)
+	}
+	if plain[0].ModelID != "gemini-auto-web" || plain[0].ThinkingLevel != "" || plain[0].SupportsThinking {
+		t.Fatalf("plain entry = %#v, want no effort suffix or thinking support", plain[0])
+	}
+}
+
+func TestChooseDefaultModelPrefersPlainAutoWhenNoLevels(t *testing.T) {
+	models := []Model{
+		{ModelID: "gemini-3-flash-effort-high-web", ThinkingLevel: "high"},
+		{ModelID: "gemini-auto-web"},
+	}
+	if got := chooseDefaultModel(models, "", "high"); got != "gemini-auto-web" {
+		t.Fatalf("chooseDefaultModel() = %q, want the plain Auto entry", got)
+	}
+}
+
+func TestChooseDefaultModelClampsAutoEffort(t *testing.T) {
+	models := []Model{
+		{ModelID: "gemini-auto-effort-low-web", ThinkingLevel: "low"},
+		{ModelID: "gemini-auto-effort-medium-web", ThinkingLevel: "medium"},
+		{ModelID: "gemini-3-flash-effort-high-web", ThinkingLevel: "high"},
+	}
+	if got := chooseDefaultModel(models, "", "high"); got != "gemini-auto-effort-medium-web" {
+		t.Fatalf("chooseDefaultModel() = %q, want the strongest Auto level below high", got)
+	}
+}
+
+func TestFetchModelsParsesThinkingLevels(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"models":[
+			{"name":"models/gemini-auto-web","displayName":"Auto","thinkingLevels":[]},
+			{"name":"models/gemini-flash-web","displayName":"Flash","thinkingLevels":["low","high"]},
+			{"name":"models/gemini-unknown-web","displayName":"Unknown"}
+		]}`))
+	}))
+	defer server.Close()
+
+	models, err := FetchModels(server.URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(models) != 3 {
+		t.Fatalf("models = %#v", models)
+	}
+	if models[0].ThinkingLevels == nil || len(models[0].ThinkingLevels) != 0 {
+		t.Fatalf("no-level model = %#v, want a reported empty list", models[0].ThinkingLevels)
+	}
+	if !reflect.DeepEqual(models[1].ThinkingLevels, []string{"low", "high"}) {
+		t.Fatalf("reported levels = %#v", models[1].ThinkingLevels)
+	}
+	if models[2].ThinkingLevels != nil {
+		t.Fatalf("absent levels = %#v, want nil", models[2].ThinkingLevels)
 	}
 }
 

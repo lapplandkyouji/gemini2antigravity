@@ -675,10 +675,6 @@ func (c *Client) generateContentWithSink(ctx context.Context, prompt string, met
 		config.Model = base
 		config.ThinkingLevel = effort
 	}
-	thinkingLevel, err := ParseThinkingLevel(config.ThinkingLevel)
-	if err != nil {
-		return nil, err
-	}
 	if model, canvas := splitCanvasModel(config.Model); canvas {
 		config.Model = model
 		config.Canvas = true
@@ -711,6 +707,15 @@ func (c *Client) generateContentWithSink(ctx context.Context, prompt string, met
 	}
 	if modelErr != nil {
 		return nil, modelErr
+	}
+	thinkingLevelName, levelErr := resolveGeminiThinkingLevel(selectedModel, config.ThinkingLevel)
+	if levelErr != nil {
+		return nil, levelErr
+	}
+	config.ThinkingLevel = thinkingLevelName
+	thinkingLevel, err := ParseThinkingLevel(config.ThinkingLevel)
+	if err != nil {
+		return nil, err
 	}
 	c.log.Debug("Selected Gemini model", zap.String("requested", config.Model),
 		zap.String("model", selectedModel.ID), zap.String("model_id", selectedModel.ModelID),
@@ -1399,7 +1404,14 @@ func (c *Client) ListModels() []ModelInfo {
 
 	models := make([]ModelInfo, 0, len(c.cachedModels))
 	for _, model := range c.cachedModels {
-		models = append(models, model.ModelInfo)
+		if model.Unavailable {
+			continue
+		}
+		info := model.ModelInfo
+		if model.ThinkingLevels != nil {
+			info.ThinkingLevels = append([]string{}, model.ThinkingLevels...)
+		}
+		models = append(models, info)
 	}
 	return models
 }
@@ -1410,7 +1422,9 @@ func (c *Client) ListModelsIDs() []string {
 
 	ids := make([]string, 0, len(c.cachedModels))
 	for _, m := range c.cachedModels {
-		ids = append(ids, m.ID)
+		if !m.Unavailable {
+			ids = append(ids, m.ID)
+		}
 	}
 	return ids
 }

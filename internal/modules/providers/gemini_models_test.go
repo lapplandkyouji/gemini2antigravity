@@ -450,3 +450,207 @@ func TestResolveModelAcceptsEffortVariant(t *testing.T) {
 		t.Fatalf("ResolveModel variant ID = %q, want the base model", info.ID)
 	}
 }
+
+// modelRPCPolicyFixture builds an otAQ7b response that includes payload[24],
+// the account model policy used for entitlement and thinking levels.
+func modelRPCPolicyFixture(t *testing.T, policy any, entries ...any) string {
+	t.Helper()
+	status := make([]any, 25)
+	status[14], status[15], status[24] = 1000, entries, policy
+	body, err := json.Marshal(status)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, err := json.Marshal([]any{[]any{"wrb.fr", "otAQ7b", string(body), nil, nil, nil, "generic"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(record)
+}
+
+// geminiPolicyChatItem builds one Chat policy entry. Surface 1 is the picker;
+// an upgrade target marks the row as an upsell this account cannot select.
+func geminiPolicyChatItem(mode int, levels []any, upgrade string) []any {
+	header := make([]any, 18)
+	header[1] = mode
+	header[4] = "mode"
+	if upgrade != "" {
+		header[14] = []any{1, upgrade}
+	}
+	return []any{header, levels, nil, []any{1}}
+}
+
+// geminiPolicyTaskItem builds a Task policy entry. It must never override the
+// Chat levels for the same mode.
+func geminiPolicyTaskItem(mode int, levels []any) []any {
+	header := make([]any, 18)
+	header[1] = mode
+	return []any{header, levels, 1, []any{2}}
+}
+
+func TestParseGeminiModelsHidesLockedUpgradeModels(t *testing.T) {
+	auto := modelRPCEntry("auto-hash", "Auto", "Auto", 6)
+	everyday := modelRPCEntry("hydrogen-hash", "Everyday", "Everyday help", 1)
+	deeper := modelRPCEntry("neon-hash", "Deeper", "Deeper analysis", 3)
+	fixture := modelRPCPolicyFixture(t, []any{"launch_free_policy", []any{
+		geminiPolicyChatItem(6, []any{[]any{1}, []any{4}, []any{2}}, ""),
+		geminiPolicyChatItem(1, []any{[]any{1}, []any{4}, []any{2}}, ""),
+		geminiPolicyChatItem(3, []any{[]any{1}, []any{4}, []any{2}}, "gemini-deeper-analysis-web"),
+	}}, auto, everyday, deeper)
+
+	models, err := parseGeminiModels([]byte(fixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(models) != 3 || !models[2].Unavailable {
+		t.Fatalf("locked model not marked: %#v", models)
+	}
+	client := &Client{cachedModels: models}
+	if infos := client.ListModels(); len(infos) != 2 {
+		t.Fatalf("ListModels = %#v, want the two selectable models", infos)
+	}
+	if ids := client.ListModelsIDs(); len(ids) != 2 {
+		t.Fatalf("ListModelsIDs = %#v, want the two selectable models", ids)
+	}
+	for _, request := range []string{"gemini-deeper-analysis-web", "gemini-deeper-analysis-effort-high-web", "neon-hash"} {
+		if _, err := client.ResolveModel(request); !IsModelUnavailable(err) {
+			t.Errorf("ResolveModel(%q) error = %v, want ModelUnavailableError", request, err)
+		}
+	}
+}
+
+func TestParseGeminiModelsShowsEntitledNeon(t *testing.T) {
+	auto := modelRPCEntry("auto-hash", "Auto", "Auto", 6)
+	deeper := modelRPCEntry("neon-hash", "Deeper", "Deeper analysis", 3)
+	fixture := modelRPCPolicyFixture(t, []any{"neon_launch_ultra_mode_quota_ultra_policy", []any{
+		geminiPolicyChatItem(6, []any{[]any{1}, []any{4}, []any{2}}, ""),
+		geminiPolicyChatItem(3, []any{[]any{1}, []any{4}, []any{2}}, ""),
+	}}, auto, deeper)
+
+	models, err := parseGeminiModels([]byte(fixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &Client{cachedModels: models}
+	infos := client.ListModels()
+	if len(infos) != 2 || infos[1].ID != "gemini-deeper-analysis-web" {
+		t.Fatalf("ListModels = %#v, want the entitled Deeper model", infos)
+	}
+	if info, err := client.ResolveModel("gemini-deeper-analysis-web"); err != nil || info.ID != "gemini-deeper-analysis-web" {
+		t.Fatalf("entitled model must resolve: %#v, %v", info, err)
+	}
+}
+
+func TestParseGeminiModelsUsesAccountThinkingLevels(t *testing.T) {
+	auto := modelRPCEntry("auto-hash", "Auto", "Auto", 6)
+	everyday := modelRPCEntry("hydrogen-hash", "Everyday", "Everyday help", 1)
+	fixture := modelRPCPolicyFixture(t, []any{"launch_free_policy", []any{
+		geminiPolicyChatItem(6, []any{[]any{1}, []any{2}, []any{2}}, ""),
+		geminiPolicyChatItem(1, nil, ""),
+		// Task mode offers only Standard; it must not replace the Chat levels.
+		geminiPolicyTaskItem(6, []any{[]any{1}}),
+		geminiPolicyTaskItem(1, []any{[]any{1}}),
+	}}, auto, everyday)
+
+	models, err := parseGeminiModels([]byte(fixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(models[0].ThinkingLevels, []string{"low", "high"}) {
+		t.Fatalf("Auto levels = %#v, want low/high", models[0].ThinkingLevels)
+	}
+	if models[1].ThinkingLevels == nil || len(models[1].ThinkingLevels) != 0 {
+		t.Fatalf("no-level model = %#v, want a reported empty list", models[1].ThinkingLevels)
+	}
+	infos := (&Client{cachedModels: models}).ListModels()
+	if !reflect.DeepEqual(infos[0].ThinkingLevels, []string{"low", "high"}) {
+		t.Fatalf("published Auto levels = %#v", infos[0].ThinkingLevels)
+	}
+	if infos[1].ThinkingLevels == nil || len(infos[1].ThinkingLevels) != 0 {
+		t.Fatalf("published no-level model = %#v, want an empty list", infos[1].ThinkingLevels)
+	}
+}
+
+func TestParseGeminiModelsWithoutPolicyLeavesLevelsUnknown(t *testing.T) {
+	models, err := parseGeminiModels([]byte(modelRPCFixture(t, 1000, nil, nil,
+		modelRPCEntry("auto-hash", "Auto", "Auto", 6))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if models[0].ThinkingLevels != nil {
+		t.Fatalf("levels = %#v, want nil when the policy is absent", models[0].ThinkingLevels)
+	}
+	if infos := (&Client{cachedModels: models}).ListModels(); infos[0].ThinkingLevels != nil {
+		t.Fatalf("published levels = %#v, want nil when unknown", infos[0].ThinkingLevels)
+	}
+}
+
+func TestParseGeminiModelsHandlesSignedOutPolicySurface(t *testing.T) {
+	auto := modelRPCEntry("auto-hash", "Auto", "Auto", 6)
+	autoHeader := make([]any, 18)
+	autoHeader[1] = 6
+	otherHeader := make([]any, 18)
+	otherHeader[1] = 1
+	// The signed-out policy has no [SURFACE] array; item[2] carries the surface.
+	fixture := modelRPCPolicyFixture(t, []any{"neon_launch_signed_out_policy", []any{
+		[]any{autoHeader, nil, 1},
+		[]any{otherHeader, nil, 2, "Thinking level"},
+	}}, auto)
+
+	models, err := parseGeminiModels([]byte(fixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if models[0].Unavailable {
+		t.Fatalf("Auto must stay selectable: %#v", models[0])
+	}
+	if models[0].ThinkingLevels == nil || len(models[0].ThinkingLevels) != 0 {
+		t.Fatalf("Auto levels = %#v, want a reported empty list", models[0].ThinkingLevels)
+	}
+}
+
+func TestParseGeminiModelsIgnoresMalformedPolicy(t *testing.T) {
+	for name, policy := range map[string]any{
+		"string":          "not-a-policy",
+		"missing items":   []any{"policy"},
+		"wrong item type": []any{"policy", []any{"not-an-item"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			models, err := parseGeminiModels([]byte(modelRPCPolicyFixture(t, policy,
+				modelRPCEntry("auto-hash", "Auto", "Auto", 6))))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if models[0].Unavailable || models[0].ThinkingLevels != nil {
+				t.Fatalf("malformed policy changed the catalog: %#v", models[0])
+			}
+		})
+	}
+}
+
+func TestResolveGeminiThinkingLevelUsesAllowedLevels(t *testing.T) {
+	model := geminiModel{
+		ModelInfo:      ModelInfo{ID: "gemini-auto-web"},
+		ThinkingLevels: []string{"low", "high"},
+	}
+	for _, tc := range []struct {
+		requested, want string
+		wantErr         bool
+	}{
+		{"", "low", false},
+		{"HIGH", "high", false},
+		{" medium ", "", true},
+	} {
+		got, err := resolveGeminiThinkingLevel(model, tc.requested)
+		if (err != nil) != tc.wantErr || got != tc.want {
+			t.Errorf("resolveGeminiThinkingLevel(%q) = %q, %v; want %q, error=%v", tc.requested, got, err, tc.want, tc.wantErr)
+		}
+	}
+	if _, err := resolveGeminiThinkingLevel(model, "medium"); err == nil || !strings.Contains(err.Error(), "low, high") {
+		t.Fatalf("unsupported level error = %v, want the allowed levels", err)
+	}
+	noLevels := geminiModel{ModelInfo: ModelInfo{ID: "gemini-auto-web"}}
+	if got, err := resolveGeminiThinkingLevel(noLevels, "medium"); err != nil || got != "medium" {
+		t.Fatalf("no-level model must pass the request through: %q, %v", got, err)
+	}
+}

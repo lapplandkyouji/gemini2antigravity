@@ -7,4 +7,8 @@ type ModelInfo struct {
 	Created     int64  `json:"created"`
 	OwnedBy     string `json:"owned_by"`
 	Provider    string `json:"provider"` // "gemini", "claude", etc.
+	// ThinkingLevels lists the reasoning levels the signed-in account can pick
+	// for this model. A nil value means the catalog did not report them; an
+	// empty slice means the model has no selectable thinking level.
+	ThinkingLevels []string `json:"thinking_levels,omitempty"`
 }

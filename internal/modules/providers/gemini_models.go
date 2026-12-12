@@ -59,6 +59,38 @@ func ThinkingEffortLevels() []string {
 	return []string{"low", "medium", "high"}
 }
 
+// containsThinkingLevel reports whether the account may select level for the
+// model. Comparison is case-insensitive because clients spell effort names
+// inconsistently.
+func containsThinkingLevel(levels []string, level string) bool {
+	for _, candidate := range levels {
+		if strings.EqualFold(strings.TrimSpace(candidate), strings.TrimSpace(level)) {
+			return true
+		}
+	}
+	return false
+}
+
+// resolveGeminiThinkingLevel picks the effort actually sent upstream. When the
+// model policy declares levels, an empty request uses the first allowed level
+// and an undeclared level is rejected instead of silently sending a setting
+// this account cannot select.
+func resolveGeminiThinkingLevel(model geminiModel, requested string) (string, error) {
+	requested = strings.ToLower(strings.TrimSpace(requested))
+	if len(model.ThinkingLevels) == 0 {
+		return requested, nil
+	}
+	if requested == "" {
+		return model.ThinkingLevels[0], nil
+	}
+	if !containsThinkingLevel(model.ThinkingLevels, requested) {
+		return "", &ModelSelectionError{Message: fmt.Sprintf(
+			"%s supports thinking levels %s, not %q",
+			model.ID, strings.Join(model.ThinkingLevels, ", "), requested)}
+	}
+	return requested, nil
+}
+
 // ThinkingEffortModelID returns the picker variant ID for one effort level.
 // The result always ends in -web, and an existing effort marker is replaced so
 // the function is idempotent.
@@ -114,6 +146,16 @@ type geminiModel struct {
 	// way to recognise a model across locales.
 	InternalName string
 	Aliases      []string
+	// Unavailable is true when the account's model policy marks the picker row
+	// as an upgrade target. The row is still kept so a direct request for it
+	// gets a clear 403 instead of being mistaken for an unknown model. The zero
+	// value is available, so model literals in tests and older callers keep
+	// working without extra setup.
+	Unavailable bool
+	// ThinkingLevels holds the supported effort names in low/medium/high order.
+	// An empty slice means the account policy lists the model without levels;
+	// nil means the policy did not describe this model.
+	ThinkingLevels []string
 }
 
 var (
@@ -226,13 +268,13 @@ func parseGeminiModelsReport(body []byte) ([]geminiModel, []string, error) {
 	}
 	seen := make(map[string]bool)
 	publicNames := make(map[string]bool)
+	var status []any
 	for _, record := range records {
 		if reject, ok := geminiArrayValue(record, 5).([]any); ok {
 			if code, ok := geminiInteger(geminiArrayValue(reject, 0)); ok && code != 0 {
 				return nil, nil, fmt.Errorf("Gemini model discovery RPC rejected the session (code %d)", code)
 			}
 		}
-		var status []any
 		switch value := geminiArrayValue(record, 2).(type) {
 		case string:
 			bodyDecoder := json.NewDecoder(strings.NewReader(value))
@@ -303,6 +345,7 @@ func parseGeminiModelsReport(body []byte) ([]geminiModel, []string, error) {
 			publicNames[name] = true
 		}
 	}
+	applyGeminiModelPolicy(models, geminiArrayValue(status, 24))
 	if len(models) == 0 {
 		if len(skipped) > 0 {
 			return nil, skipped, fmt.Errorf("Gemini model discovery returned no usable models; skipped %s", strings.Join(skipped, "; "))
@@ -362,6 +405,144 @@ func geminiAccountCapacity(tierValue, capabilityValue any) (int, int) {
 	}
 }
 
+// geminiPolicyKey identifies one picker row. Variant keys are part of the
+// account policy for models that share a protocol mode; the catalog rows we
+// discover use the empty variant.
+type geminiPolicyKey struct {
+	mode    int
+	variant string
+}
+
+// geminiPolicyEntry is the part of Gemini Web's model policy that decides
+// whether this account may select a model and which thinking levels it may
+// choose. An upgrade entry means the picker row is only an upsell.
+type geminiPolicyEntry struct {
+	locked bool
+	levels []string
+}
+
+// applyGeminiModelPolicy marks locked picker rows and records the thinking
+// levels the account may use. A missing policy leaves the catalog untouched, so
+// an older or changed RPC cannot hide every model by accident.
+func applyGeminiModelPolicy(models []geminiModel, raw any) {
+	policies := parseGeminiModelPolicy(raw)
+	if len(policies) == 0 {
+		return
+	}
+	for i := range models {
+		entry, ok := policies[geminiPolicyKey{mode: models[i].ModelNumber}]
+		if !ok {
+			continue
+		}
+		if entry.locked {
+			models[i].Unavailable = true
+		}
+		if entry.levels != nil {
+			models[i].ThinkingLevels = append([]string{}, entry.levels...)
+		}
+	}
+}
+
+// parseGeminiModelPolicy reads payload[24]: [policyName, [item...]]. Each item
+// is [header, levels, task, [surface]]. Only Chat (surface 1) items describe the
+// picker; Task items describe a separate surface and must not hide a model.
+func parseGeminiModelPolicy(raw any) map[geminiPolicyKey]geminiPolicyEntry {
+	document, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	items, ok := geminiArrayValue(document, 1).([]any)
+	if !ok {
+		return nil
+	}
+	policies := make(map[geminiPolicyKey]geminiPolicyEntry)
+	for _, rawItem := range items {
+		item, ok := rawItem.([]any)
+		if !ok {
+			continue
+		}
+		header, ok := geminiArrayValue(item, 0).([]any)
+		if !ok {
+			continue
+		}
+		mode, ok := geminiInteger(geminiArrayValue(header, 1))
+		if !ok || mode <= 0 || geminiPolicySurface(item) != 1 {
+			continue
+		}
+		key := geminiPolicyKey{mode: mode, variant: geminiFirstString(header, 3)}
+		entry := policies[key]
+		if levels, ok := geminiArrayValue(item, 1).([]any); ok {
+			entry.levels = parseGeminiThinkingLevels(levels)
+		} else if entry.levels == nil {
+			// The policy describes this model but offers no thinking level.
+			entry.levels = []string{}
+		}
+		if _, locked := geminiPolicyUpgrade(header); locked {
+			entry.locked = true
+		}
+		policies[key] = entry
+	}
+	return policies
+}
+
+// geminiPolicySurface reads the surface of a policy item. Current payloads put
+// it in item[3] as [1] or [2], while the signed-out policy uses item[2].
+func geminiPolicySurface(item []any) int {
+	if surface, ok := geminiArrayValue(item, 3).([]any); ok && len(surface) > 0 {
+		if value, ok := geminiInteger(surface[0]); ok {
+			return value
+		}
+	}
+	if value, ok := geminiInteger(geminiArrayValue(item, 2)); ok {
+		return value
+	}
+	return 1
+}
+
+// geminiPolicyUpgrade reads header[14] = [1, "<public model id>"]. The flag is
+// Google's marker that the account's tier does not include the model.
+func geminiPolicyUpgrade(header []any) (string, bool) {
+	upgrade, ok := geminiArrayValue(header, 14).([]any)
+	if !ok || len(upgrade) < 2 {
+		return "", false
+	}
+	flag, ok := geminiInteger(geminiArrayValue(upgrade, 0))
+	if !ok || flag != 1 {
+		return "", false
+	}
+	return geminiFirstString(upgrade, 1), true
+}
+
+// parseGeminiThinkingLevels maps Gemini Web's protocol numbers to the effort
+// names used by the gateway. Low=1, Medium=4, High=2; the result is always in
+// Low/Medium/High order regardless of the order Google sends.
+func parseGeminiThinkingLevels(levels []any) []string {
+	seen := make(map[string]bool, len(levels))
+	for _, raw := range levels {
+		code := 0
+		if fields, ok := raw.([]any); ok {
+			code, _ = geminiInteger(geminiArrayValue(fields, 0))
+		} else {
+			code, _ = geminiInteger(raw)
+		}
+		switch code {
+		case 1:
+			seen["low"] = true
+		case 4:
+			seen["medium"] = true
+		case 2:
+			seen["high"] = true
+		}
+	}
+	result := make([]string, 0, len(seen))
+	for _, level := range ThinkingEffortLevels() {
+		if seen[level] {
+			result = append(result, level)
+		}
+	}
+	return result
+}
+
 func geminiModelNames(modelID, category, display string) (string, []string) {
 	aliases := make(map[string]bool)
 	add := func(value string) {
@@ -419,9 +600,18 @@ func resolveGeminiModel(requested string, models []geminiModel) (geminiModel, er
 	if len(models) == 0 {
 		return geminiModel{}, &ModelSelectionError{Message: "no Gemini models available; refresh the authenticated session", Unavailable: true}
 	}
+	availableModels := make([]geminiModel, 0, len(models))
+	for _, model := range models {
+		if !model.Unavailable {
+			availableModels = append(availableModels, model)
+		}
+	}
+	if len(availableModels) == 0 {
+		return geminiModel{}, &ModelSelectionError{Message: "this Gemini account has no selectable models; check the Gemini Web plan and sign in again"}
+	}
 	requested = strings.ToLower(strings.TrimSpace(requested))
 	if requested == "" {
-		return models[0], nil
+		return availableModels[0], nil
 	}
 	lookup := requested
 	if lookup == "gemini-advanced" {
@@ -451,11 +641,28 @@ func resolveGeminiModel(requested string, models []geminiModel) (geminiModel, er
 		matches = matching(func(name string) bool { return name == lookup })
 	}
 	if len(matches) == 1 {
+		if matches[0].Unavailable {
+			return matches[0], newModelUnavailableError(matches[0])
+		}
 		return matches[0], nil
 	}
-	available := make([]string, 0, len(models))
+	// A display alias can point at several models. Resolve to the one model
+	// this account may actually use; a locked match must never shadow it.
+	if len(matches) > 1 {
+		usable := make([]geminiModel, 0, len(matches))
+		for _, model := range matches {
+			if !model.Unavailable {
+				usable = append(usable, model)
+			}
+		}
+		if len(usable) == 1 {
+			return usable[0], nil
+		}
+		matches = usable
+	}
+	available := make([]string, 0, len(availableModels))
 	hasAuto := false
-	for _, model := range models {
+	for _, model := range availableModels {
 		available = append(available, model.ID)
 		hasAuto = hasAuto || strings.EqualFold(model.ID, geminiAutoModelID) ||
 			strings.EqualFold(model.ID, geminiAutoModelID+geminiWebModelSuffix)

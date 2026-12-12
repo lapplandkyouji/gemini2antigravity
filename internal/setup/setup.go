@@ -517,6 +517,10 @@ func Doctor(opts DoctorOptions) error {
 type modelInfo struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"display_name"`
+	// ThinkingLevels is nil when the gateway did not report levels (older
+	// gateway), an empty slice when the model has none, and otherwise the
+	// supported low/medium/high subset.
+	ThinkingLevels []string `json:"thinking_levels"`
 }
 
 // FetchModels reads the gateway's live genai catalog, falling back to the
@@ -539,8 +543,9 @@ func FetchModels(modelsURL, apiKey string) ([]modelInfo, error) {
 
 	var genai struct {
 		Models []struct {
-			Name        string `json:"name"`
-			DisplayName string `json:"displayName"`
+			Name           string   `json:"name"`
+			DisplayName    string   `json:"displayName"`
+			ThinkingLevels []string `json:"thinkingLevels"`
 		} `json:"models"`
 	}
 	if err := json.Unmarshal(body, &genai); err == nil && len(genai.Models) > 0 {
@@ -550,7 +555,7 @@ func FetchModels(modelsURL, apiKey string) ([]modelInfo, error) {
 			if id == "" {
 				continue
 			}
-			out = append(out, modelInfo{ID: id, DisplayName: m.DisplayName})
+			out = append(out, modelInfo{ID: id, DisplayName: m.DisplayName, ThinkingLevels: m.ThinkingLevels})
 		}
 		if len(out) > 0 {
 			return out, nil
@@ -630,13 +635,24 @@ func toConfigModel(m modelInfo, opts InstallOptions) Model {
 	}
 }
 
-// toConfigModels turns one Web model into the Low/Medium/High picker variants.
-// Antigravity has no separate thinking-effort control, so each variant carries
-// the level in its ID and display name and the gateway applies it per request.
+// toConfigModels turns one Web model into the picker entries this account can
+// actually use. Antigravity has no separate thinking-effort control, so each
+// supported level becomes an ID suffix and the gateway applies it per request.
+// A model the catalog reports without levels gets one plain entry; a catalog
+// that did not report levels (older gateway) keeps the historical three.
 func toConfigModels(m modelInfo, opts InstallOptions) []Model {
 	base := toConfigModel(m, opts)
-	variants := make([]Model, 0, len(providers.ThinkingEffortLevels()))
-	for _, level := range providers.ThinkingEffortLevels() {
+	levels := m.ThinkingLevels
+	if levels == nil {
+		levels = providers.ThinkingEffortLevels()
+	}
+	if len(levels) == 0 {
+		base.SupportsThinking = false
+		base.ThinkingLevel = ""
+		return []Model{base}
+	}
+	variants := make([]Model, 0, len(levels))
+	for _, level := range levels {
 		variant := base
 		variant.ModelID = providers.ThinkingEffortModelID(m.ID, level)
 		variant.DisplayName = fmt.Sprintf("%s · %s", base.DisplayName, strings.ToUpper(level[:1])+level[1:])
@@ -676,6 +692,21 @@ func modelBaseName(modelID string) string {
 		base = modelID
 	}
 	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(base), "-web"))
+}
+
+// geminiThinkingLevelRank orders the three effort names so a missing default
+// can fall back the same way the Gemini Web picker does.
+func geminiThinkingLevelRank(level string) int {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "low":
+		return 1
+	case "medium":
+		return 2
+	case "high":
+		return 3
+	default:
+		return 0
+	}
 }
 
 // existingDefaultModelID reads the model the user already selected. Reinstalling
@@ -720,6 +751,30 @@ func chooseDefaultModel(models []Model, requested, effort string) string {
 			if _, _, variant := providers.SplitThinkingEffort(m.ModelID); !variant || m.ThinkingLevel == effort {
 				return m.ModelID
 			}
+		}
+	}
+	// Auto is the safest default: Google routes it to the models this account
+	// may use. Prefer the requested effort, then the strongest offered level not
+	// above it (Google's own clamping), then the weakest Auto entry.
+	autoFallback, autoFallbackRank := "", -1
+	effortRank := geminiThinkingLevelRank(effort)
+	for _, m := range models {
+		if modelBaseName(m.ModelID) != "gemini-auto" {
+			continue
+		}
+		if m.ThinkingLevel == "" || m.ThinkingLevel == effort {
+			return m.ModelID
+		}
+		if rank := geminiThinkingLevelRank(m.ThinkingLevel); rank <= effortRank && rank > autoFallbackRank {
+			autoFallback, autoFallbackRank = m.ModelID, rank
+		}
+	}
+	if autoFallback != "" {
+		return autoFallback
+	}
+	for _, m := range models {
+		if modelBaseName(m.ModelID) == "gemini-auto" {
+			return m.ModelID
 		}
 	}
 	for _, m := range models {

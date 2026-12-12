@@ -17,6 +17,9 @@ type GeminiModel struct {
 	Description                string   `json:"description,omitempty"`
 	Version                    string   `json:"version,omitempty"`
 	SupportedGenerationMethods []string `json:"supportedGenerationMethods"`
+	// ThinkingLevels lists the effort variants this account may select. It is
+	// part of the gateway's catalog extension, not the public Gemini schema.
+	ThinkingLevels []string `json:"thinkingLevels"`
 }
 
 // GeminiGenerateRequest represents a Gemini generate request
