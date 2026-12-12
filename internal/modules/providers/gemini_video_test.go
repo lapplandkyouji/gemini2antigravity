@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"gemini-web-to-api/internal/commons/configs"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/configs"
 
 	"go.uber.org/zap"
 )

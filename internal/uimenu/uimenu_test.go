@@ -87,11 +87,11 @@ func TestInjectScriptReportsObservedUsageOnly(t *testing.T) {
 }
 
 func TestInjectScriptUsesGatewayPlaceholder(t *testing.T) {
-	if !strings.Contains(injectJS, "__AGYB_GATEWAY_URL__") {
+	if !strings.Contains(injectJS, "__G2A_GATEWAY_URL__") {
 		t.Fatal("inject.js is missing the gateway placeholder")
 	}
 	script := buildScript("http://127.0.0.1:5555")
-	if strings.Contains(script, "__AGYB_GATEWAY_URL__") || !strings.Contains(script, "http://127.0.0.1:5555") {
+	if strings.Contains(script, "__G2A_GATEWAY_URL__") || !strings.Contains(script, "http://127.0.0.1:5555") {
 		t.Fatal("gateway placeholder was not replaced")
 	}
 }

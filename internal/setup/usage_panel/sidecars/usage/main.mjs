@@ -26,7 +26,7 @@ function gatewayURL() {
 
 function usagePath() {
   const override = typeof process.env.AGY_USAGE_PATH === 'string' ? process.env.AGY_USAGE_PATH.trim() : '';
-  return override || join(homedir(), '.gemini', 'agyb', 'usage.jsonl');
+  return override || join(homedir(), '.gemini', 'g2a', 'usage.jsonl');
 }
 
 function readEntries() {

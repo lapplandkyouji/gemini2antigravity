@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"gemini-web-to-api/internal/commons/configs"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/configs"
 
 	"github.com/gofiber/fiber/v3"
 	"go.uber.org/zap"

@@ -3,7 +3,7 @@ package providers
 import (
 	"testing"
 
-	"gemini-web-to-api/internal/commons/utils"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/utils"
 )
 
 func TestResponseCountTokens(t *testing.T) {

@@ -1,7 +1,7 @@
 package claude
 
 import (
-	"gemini-web-to-api/internal/server"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/server"
 
 	"github.com/gofiber/fiber/v3"
 	"go.uber.org/fx"

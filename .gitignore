@@ -31,7 +31,7 @@ config.yml
 # cookies
 .cookies/
 
-# local debug artifacts and config backups from `agyb`
+# local debug artifacts and config backups from `g2a`
 .debug/
 .backup/
 
@@ -45,8 +45,8 @@ config.yml
 ./server
 
 # compiled binary
-gemini-web-to-api
-gemini-web-to-api.exe
+g2a
+g2a.exe
 
 # Editor/IDE
 .idea/

@@ -3,7 +3,7 @@ package providers
 import (
 	"context"
 
-	"gemini-web-to-api/internal/usage"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/usage"
 
 	"go.uber.org/fx"
 	"go.uber.org/zap"

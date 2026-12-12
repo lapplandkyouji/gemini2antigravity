@@ -12,7 +12,7 @@ var openapiSpec []byte
 const scalarHTML = `<!doctype html>
 <html>
   <head>
-    <title>Gemini Web To API</title>
+    <title>Gemini2Antigravity</title>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
   </head>

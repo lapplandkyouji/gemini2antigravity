@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"gemini-web-to-api/internal/modules/gemini/dto"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/gemini/dto"
 )
 
 // taskStatus enumerates possible research task states
@@ -89,4 +89,3 @@ func taskToDTO(t *researchTask) dto.InteractionResponse {
 	}
 	return resp
 }
-

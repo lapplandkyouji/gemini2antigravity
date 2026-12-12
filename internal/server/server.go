@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"gemini-web-to-api/internal/commons/configs"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/configs"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/cors"
@@ -17,9 +17,9 @@ import (
 )
 
 // New creates a new Fiber app instance
-func NewGeminiWebToAPI(log *zap.Logger, cfg *configs.Config) *fiber.App {
+func NewApp(log *zap.Logger, cfg *configs.Config) *fiber.App {
 	app := fiber.New(fiber.Config{
-		AppName: "Gemini Web To API",
+		AppName: "Gemini2Antigravity",
 	})
 
 	app.Use(cors.New(cors.Config{
@@ -50,7 +50,7 @@ func NewGeminiWebToAPI(log *zap.Logger, cfg *configs.Config) *fiber.App {
 func HealthCheck(c fiber.Ctx) error {
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"status":  "ok",
-		"service": "gemini-web-to-api",
+		"service": "gemini2antigravity",
 	})
 }
 

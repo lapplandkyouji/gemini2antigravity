@@ -19,7 +19,7 @@ tasks:
   build:
     desc: Build the server binary
     cmds:
-      - go build -o gemini-web-to-api cmd/server/main.go
+      - go build -o g2a{{exeExt}} cmd/server/main.go
 
   e2e:
     desc: Run live end-to-end tests using Gemini cookies from .env

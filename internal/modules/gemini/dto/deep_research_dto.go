@@ -1,6 +1,6 @@
 package dto
 
-import models "gemini-web-to-api/internal/commons/models"
+import models "github.com/lapplandkyouji/gemini2antigravity/internal/commons/models"
 
 // DeepResearchRequest represents a deep research request
 type DeepResearchRequest struct {

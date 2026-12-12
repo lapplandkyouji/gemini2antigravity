@@ -1,9 +1,9 @@
-// Command agyb runs the Antigravity gateway and manages its shared config.
+// Command g2a runs the Gemini2Antigravity gateway and manages its shared config.
 //
-//	agyb serve
-//	agyb install --port 4981
-//	agyb uninstall
-//	agyb doctor
+//	g2a serve
+//	g2a install --port 4981
+//	g2a uninstall
+//	g2a doctor
 package main
 
 import (
@@ -20,13 +20,13 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"gemini-web-to-api/internal/commons/configs"
-	"gemini-web-to-api/internal/modules"
-	"gemini-web-to-api/internal/server"
-	"gemini-web-to-api/internal/setup"
-	"gemini-web-to-api/internal/uimenu"
-	usagepkg "gemini-web-to-api/internal/usage"
-	"gemini-web-to-api/pkg/logger"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/configs"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/server"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/setup"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/uimenu"
+	usagepkg "github.com/lapplandkyouji/gemini2antigravity/internal/usage"
+	"github.com/lapplandkyouji/gemini2antigravity/pkg/logger"
 
 	"go.uber.org/fx"
 	"go.uber.org/zap"
@@ -58,7 +58,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprint(os.Stderr, `agyb - Antigravity gateway for Gemini Web
+	fmt.Fprint(os.Stderr, `Gemini2Antigravity - Antigravity gateway for Gemini Web
 
 Commands:
   serve       start the local gateway (default)
@@ -67,7 +67,7 @@ Commands:
   doctor      inspect the config and live gateway
   usage       show gateway token usage (dashboard: /usage)
 
-Run "agyb install -h" for install flags.
+Run "g2a install -h" for install flags.
 `)
 }
 

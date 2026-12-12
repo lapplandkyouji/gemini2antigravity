@@ -1,12 +1,12 @@
 package modules
 
 import (
-	"gemini-web-to-api/internal/modules/admin"
-	"gemini-web-to-api/internal/modules/claude"
-	"gemini-web-to-api/internal/modules/gemini"
-	"gemini-web-to-api/internal/modules/openai"
-	"gemini-web-to-api/internal/modules/providers"
-	"gemini-web-to-api/internal/usage"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/admin"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/claude"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/gemini"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/openai"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/providers"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/usage"
 	"go.uber.org/fx"
 )
 

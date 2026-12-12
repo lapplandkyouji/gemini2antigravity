@@ -1,13 +1,13 @@
 package claude
 
 import (
-	"bytes"
 	"bufio"
+	"bytes"
 	"strings"
 	"testing"
 
-	common "gemini-web-to-api/internal/commons/utils"
-	"gemini-web-to-api/internal/modules/claude/dto"
+	common "github.com/lapplandkyouji/gemini2antigravity/internal/commons/utils"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/claude/dto"
 
 	"go.uber.org/zap"
 )
@@ -62,7 +62,7 @@ func TestClaudeSSEChunkFormat(t *testing.T) {
 	log := zap.NewNop()
 
 	ev := dto.StreamEvent{
-		Type: "content_block_delta",
+		Type:  "content_block_delta",
 		Index: 0,
 	}
 

@@ -5,10 +5,10 @@ import (
 	"context"
 	"time"
 
-	common "gemini-web-to-api/internal/commons/utils"
-	"gemini-web-to-api/internal/modules/claude/dto"
-	"gemini-web-to-api/internal/modules/providers"
-	"gemini-web-to-api/internal/server"
+	common "github.com/lapplandkyouji/gemini2antigravity/internal/commons/utils"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/claude/dto"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/providers"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/server"
 
 	"github.com/gofiber/fiber/v3"
 	"go.uber.org/zap"

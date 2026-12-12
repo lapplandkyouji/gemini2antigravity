@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"gemini-web-to-api/internal/commons/models"
-	"gemini-web-to-api/internal/commons/utils"
-	"gemini-web-to-api/internal/modules/gemini/dto"
-	"gemini-web-to-api/internal/modules/providers"
-	"gemini-web-to-api/internal/usage"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/models"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/utils"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/gemini/dto"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/providers"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/usage"
 
 	"go.uber.org/zap"
 )

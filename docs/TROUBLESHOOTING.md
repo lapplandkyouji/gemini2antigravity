@@ -87,7 +87,7 @@ account reports no selectable level for the model.
 
 That is intended. The installer creates variants only for the levels reported
 by the live gateway. A no-level model gets a single plain entry. Re-run
-`agyb install` after the gateway is healthy so the picker matches the current
+`g2a install` after the gateway is healthy so the picker matches the current
 account.
 
 ## Quota and usage
@@ -131,7 +131,7 @@ block last longer.
 
 ### Antigravity cannot reach the gateway
 
-- Confirm `agyb serve` is running and `GET http://127.0.0.1:4981/health` returns
+- Confirm `g2a serve` is running and `GET http://127.0.0.1:4981/health` returns
   200.
 - If you changed the port, reinstall so `gateway.url` matches.
 - Confirm the config points at the loopback URL and `wireProtocol: "genai"`.
@@ -156,16 +156,16 @@ The injector uses loopback-only CDP and does not patch the App binary,
 
 ### Uninstall does not restore the native picker
 
-Quit Antigravity and the CLI, run `agyb uninstall`, then restart the App. Use
+Quit Antigravity and the CLI, run `g2a uninstall`, then restart the App. Use
 `--keep-usage-menu` only if you intentionally want to keep the shortcut change.
 Plugin state and sidecar files are preserved unless removed separately.
 
 ## Logs and diagnostics
 
-- Gateway logs go to the terminal running `agyb serve` (or your service
+- Gateway logs go to the terminal running `g2a serve` (or your service
   manager). Debug request logging is opt-in; request bodies are not logged by
   default.
-- Usage metadata: `~/.gemini/agyb/usage.jsonl`, or `AGY_USAGE_PATH`.
+- Usage metadata: `~/.gemini/g2a/usage.jsonl`, or `AGY_USAGE_PATH`.
 - The model catalog is re-read at startup, after cookie rotation, and after a
   successful session refresh. A restart is the simplest way to force a clean
   read after changing cookies.

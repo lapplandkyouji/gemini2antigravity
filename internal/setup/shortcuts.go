@@ -14,7 +14,7 @@ import (
 
 // usageDebugFlag makes Antigravity expose Chromium's loopback-only DevTools
 // endpoint. Port 0 asks Chromium to choose a free port and write it to
-// DevToolsActivePort; agyb serve reads that file and injects the usage menu.
+// DevToolsActivePort; g2a serve reads that file and injects the usage menu.
 const usageDebugFlag = "--remote-debugging-port=0"
 
 // usageMenuStatePath keeps the original shortcut arguments so uninstall can
@@ -24,7 +24,7 @@ func usageMenuStatePath(configPath string) string {
 	if strings.EqualFold(filepath.Base(base), "config") {
 		base = filepath.Dir(base)
 	}
-	return filepath.Join(base, "agyb", "ui-menu.json")
+	return filepath.Join(base, "g2a", "ui-menu.json")
 }
 
 // installUsageMenuShortcuts adds the DevTools flag to the user's Antigravity
@@ -42,7 +42,7 @@ func installUsageMenuShortcuts(configPath string) (int, error) {
 }
 
 // restoreUsageMenuShortcuts puts the original arguments back. It only touches
-// shortcuts whose current arguments still match what agyb wrote, so a user edit
+// shortcuts whose current arguments still match what g2a wrote, so a user edit
 // made after install is preserved.
 func restoreUsageMenuShortcuts(configPath string) (int, error) {
 	if runtime.GOOS != "windows" {
@@ -60,7 +60,7 @@ func runShortcutPowerShell(mode, statePath string) (int, error) {
 		return 0, fmt.Errorf("PowerShell not found")
 	}
 
-	script, err := os.CreateTemp("", "agyb-shortcuts-*.ps1")
+	script, err := os.CreateTemp("", "g2a-shortcuts-*.ps1")
 	if err != nil {
 		return 0, err
 	}
@@ -73,7 +73,7 @@ func runShortcutPowerShell(mode, statePath string) (int, error) {
 		return 0, err
 	}
 
-	out, err := os.CreateTemp("", "agyb-shortcuts-*.out")
+	out, err := os.CreateTemp("", "g2a-shortcuts-*.out")
 	if err != nil {
 		return 0, err
 	}

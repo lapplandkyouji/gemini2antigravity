@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gemini-web-to-api/internal/modules/openai/dto"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/openai/dto"
 )
 
 // Gemini web refuses a prompt that claims it is an API or has tools, so the

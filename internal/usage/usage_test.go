@@ -8,7 +8,7 @@ import (
 )
 
 func TestStoreRecordsAndSummarizesEntries(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "agyb", "usage.jsonl")
+	path := filepath.Join(t.TempDir(), "g2a", "usage.jsonl")
 	store := NewStoreAt(path)
 	now := time.Date(2026, 12, 12, 15, 4, 0, 0, time.Local)
 	entries := []Entry{

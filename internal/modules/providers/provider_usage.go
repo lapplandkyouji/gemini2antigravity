@@ -1,6 +1,6 @@
 package providers
 
-import "gemini-web-to-api/internal/commons/utils"
+import "github.com/lapplandkyouji/gemini2antigravity/internal/commons/utils"
 
 // TokenCounts holds the token usage reported to API clients for one response.
 type TokenCounts struct {

@@ -9,9 +9,9 @@ import (
 	"regexp"
 	"strings"
 
-	"gemini-web-to-api/internal/commons/utils"
-	"gemini-web-to-api/internal/modules/gemini/dto"
-	"gemini-web-to-api/internal/modules/providers"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/utils"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/gemini/dto"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/providers"
 
 	"go.uber.org/zap"
 )

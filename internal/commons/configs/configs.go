@@ -122,7 +122,7 @@ func New() (*Config, error) {
 
 	// Server
 	cfg.Server.Port = getEnv("PORT", defaultServerPort)
-	cfg.Server.Host = strings.TrimSpace(getEnv("AGYB_HOST", "127.0.0.1"))
+	cfg.Server.Host = strings.TrimSpace(getEnv("G2A_HOST", "127.0.0.1"))
 	if cfg.Server.Host == "" {
 		cfg.Server.Host = "127.0.0.1"
 	}

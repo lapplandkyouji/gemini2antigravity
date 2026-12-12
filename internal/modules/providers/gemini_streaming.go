@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"gemini-web-to-api/internal/commons/utils"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/utils"
 )
 
 // StreamEvent is one incremental update from a Gemini Web generation. Text and

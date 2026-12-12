@@ -19,20 +19,20 @@ import (
 var usagePanelFS embed.FS
 
 const (
-	usagePluginName   = "agyb"
-	usageSidecarID    = "agyb/usage"
-	usagePanelMarker  = ".agyb-managed"
-	usagePanelMessage = "Managed by agyb install; removed by agyb uninstall.\n"
+	usagePluginName   = "g2a"
+	usageSidecarID    = "g2a/usage"
+	usagePanelMarker  = ".g2a-managed"
+	usagePanelMessage = "Managed by g2a install; removed by g2a uninstall.\n"
 )
 
-// UsagePanelDir returns the plugin directory that agyb owns. It sits next to
+// UsagePanelDir returns the plugin directory that g2a owns. It sits next to
 // config.json so a per-user Antigravity config keeps its plugin in the same
 // tree.
 func UsagePanelDir(configPath string) string {
 	return filepath.Join(filepath.Dir(configPath), "plugins", usagePluginName)
 }
 
-// usagePanelManaged reports whether the directory was written by agyb. A
+// usagePanelManaged reports whether the directory was written by g2a. A
 // hand-made plugin that happens to use the same name has no marker and is left
 // untouched.
 func usagePanelManaged(configPath string) bool {
@@ -42,7 +42,7 @@ func usagePanelManaged(configPath string) bool {
 
 // writeUsagePanel installs or refreshes the side-panel plugin. The files are
 // small, so they are rewritten on every install; that also upgrades a panel
-// written by an older agyb.
+// written by an older g2a.
 func writeUsagePanel(configPath string) (string, error) {
 	dir := UsagePanelDir(configPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -78,7 +78,7 @@ func writeUsagePanel(configPath string) (string, error) {
 	return dir, nil
 }
 
-// removeUsagePanel removes only a directory that agyb created. It reports
+// removeUsagePanel removes only a directory that g2a created. It reports
 // whether anything was removed.
 func removeUsagePanel(configPath string) (bool, error) {
 	if !usagePanelManaged(configPath) {

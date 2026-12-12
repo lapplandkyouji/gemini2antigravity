@@ -287,7 +287,7 @@ func TestWriteUsagePanelWritesManagedFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantDir := filepath.Join(filepath.Dir(configPath), "plugins", "agyb")
+	wantDir := filepath.Join(filepath.Dir(configPath), "plugins", "g2a")
 	if dir != wantDir {
 		t.Fatalf("panel dir=%q, want %q", dir, wantDir)
 	}
@@ -303,7 +303,7 @@ func TestWriteUsagePanelWritesManagedFiles(t *testing.T) {
 		}
 	}
 	if !usagePanelManaged(configPath) {
-		t.Fatal("panel should be marked as agyb-managed")
+		t.Fatal("panel should be marked as g2a-managed")
 	}
 	sidecar, err := os.ReadFile(filepath.Join(dir, "sidecars", "usage", "sidecar.json"))
 	if err != nil {
@@ -356,7 +356,7 @@ func TestRemoveUsagePanelLeavesUnmanagedDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	if removed {
-		t.Fatal("removeUsagePanel removed a directory without the agyb marker")
+		t.Fatal("removeUsagePanel removed a directory without the g2a marker")
 	}
 	if _, err := os.Stat(dir); err != nil {
 		t.Fatalf("unmanaged directory was removed: %v", err)
@@ -389,7 +389,7 @@ func TestRemoveSidecarState(t *testing.T) {
 	}
 	sidecars := raw["sidecars"].(map[string]any)
 	if len(sidecars) != 2 || sidecars[usageSidecarID] != nil {
-		t.Fatalf("sidecars=%#v, want the agyb entry removed and the rest kept", sidecars)
+		t.Fatalf("sidecars=%#v, want the g2a entry removed and the rest kept", sidecars)
 	}
 	if removeSidecarState(raw, usageSidecarID) {
 		t.Fatal("removeSidecarState reported true for a missing id")

@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"gemini-web-to-api/internal/commons/models"
-	"gemini-web-to-api/internal/commons/utils"
-	"gemini-web-to-api/internal/modules/openai/dto"
-	"gemini-web-to-api/internal/modules/providers"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/models"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/utils"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/openai/dto"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/providers"
 
 	"go.uber.org/zap"
 )

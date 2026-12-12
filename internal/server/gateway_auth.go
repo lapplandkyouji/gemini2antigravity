@@ -3,7 +3,7 @@ package server
 import (
 	"strings"
 
-	"gemini-web-to-api/internal/commons/configs"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/configs"
 
 	"github.com/gofiber/fiber/v3"
 )

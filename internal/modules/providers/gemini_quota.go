@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"gemini-web-to-api/internal/usage"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/usage"
 )
 
 // EndpointUsage is the signed-in Gemini Web page that embeds Google's real

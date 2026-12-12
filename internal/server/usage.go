@@ -3,7 +3,7 @@ package server
 import (
 	"context"
 
-	"gemini-web-to-api/internal/usage"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/usage"
 
 	"github.com/gofiber/fiber/v3"
 	"go.uber.org/zap"

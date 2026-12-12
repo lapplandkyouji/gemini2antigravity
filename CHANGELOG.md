@@ -30,6 +30,13 @@ and releases use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Full rebrand to **Gemini2Antigravity**: the Go module path, CLI (`g2a`),
+  plugin/data paths (`~/.gemini/g2a`), docs, and Docker examples use the new
+  name. The project is maintained by
+  [@lapplandkyouji](https://github.com/lapplandkyouji) and is based on
+  [gemini-web-to-api](https://github.com/ntthanh2603/gemini-web-to-api) by
+  [@ntthanh2603](https://github.com/ntthanh2603); the MIT license keeps both
+  copyright notices.
 - The installer prefers **Auto** when choosing a default model and clamps the
   default effort to the levels Auto actually offers.
 - README now documents that a listed model is not a guarantee of entitlement

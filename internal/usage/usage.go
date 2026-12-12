@@ -150,7 +150,7 @@ func NewStoreAt(path string) *Store {
 	return &Store{path: strings.TrimSpace(path)}
 }
 
-// DefaultPath resolves AGY_USAGE_PATH, then ~/.gemini/agyb/usage.jsonl.
+// DefaultPath resolves AGY_USAGE_PATH, then ~/.gemini/g2a/usage.jsonl.
 func DefaultPath() string {
 	if path := strings.TrimSpace(os.Getenv("AGY_USAGE_PATH")); path != "" {
 		return path
@@ -159,7 +159,7 @@ func DefaultPath() string {
 	if err != nil || strings.TrimSpace(home) == "" {
 		return ""
 	}
-	return filepath.Join(home, ".gemini", "agyb", "usage.jsonl")
+	return filepath.Join(home, ".gemini", "g2a", "usage.jsonl")
 }
 
 // Path returns the file this store writes, or "" when recording is disabled.

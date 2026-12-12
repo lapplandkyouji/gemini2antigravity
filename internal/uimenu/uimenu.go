@@ -78,7 +78,7 @@ func DefaultGatewayURL() string {
 // buildScript fills the placeholders in inject.js. Keeping this in one place
 // lets tests exercise the same substitution the injector uses at runtime.
 func buildScript(gateway string) string {
-	return strings.ReplaceAll(injectJS, "__AGYB_GATEWAY_URL__", gateway)
+	return strings.ReplaceAll(injectJS, "__G2A_GATEWAY_URL__", gateway)
 }
 
 // Run watches Antigravity's DevTools endpoint and keeps the injected menu
@@ -206,7 +206,7 @@ func listTargets(port string) ([]cdpTarget, error) {
 }
 
 // debugPort resolves the DevTools port. Antigravity is launched with
-// --remote-debugging-port=0 by agyb install; Chromium then writes the chosen
+// --remote-debugging-port=0 by g2a install; Chromium then writes the chosen
 // port to DevToolsActivePort in the app's userData directory.
 func debugPort(opts Options) string {
 	if port := strings.TrimSpace(opts.DebugPort); port != "" {

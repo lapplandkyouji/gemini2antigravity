@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	models "gemini-web-to-api/internal/commons/models"
+	models "github.com/lapplandkyouji/gemini2antigravity/internal/commons/models"
 )
 
 // ChatCompletionMessageContentPart represents OpenAI multimodal content parts.

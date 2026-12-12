@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"time"
 
-	models "gemini-web-to-api/internal/commons/models"
-	utils "gemini-web-to-api/internal/commons/utils"
-	"gemini-web-to-api/internal/modules/openai/dto"
-	"gemini-web-to-api/internal/modules/providers"
-	"gemini-web-to-api/internal/server"
+	models "github.com/lapplandkyouji/gemini2antigravity/internal/commons/models"
+	utils "github.com/lapplandkyouji/gemini2antigravity/internal/commons/utils"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/openai/dto"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/providers"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/server"
 
 	"github.com/gofiber/fiber/v3"
 	"go.uber.org/zap"

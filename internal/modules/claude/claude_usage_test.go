@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	common "gemini-web-to-api/internal/commons/utils"
-	"gemini-web-to-api/internal/modules/claude/dto"
+	common "github.com/lapplandkyouji/gemini2antigravity/internal/commons/utils"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/claude/dto"
 
 	"github.com/gofiber/fiber/v3"
 	"go.uber.org/zap"

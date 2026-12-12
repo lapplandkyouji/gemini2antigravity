@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"gemini-web-to-api/internal/commons/utils"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/utils"
 
 	"go.uber.org/zap"
 )

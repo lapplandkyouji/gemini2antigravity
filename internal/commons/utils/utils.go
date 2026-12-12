@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"gemini-web-to-api/internal/commons/models"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/models"
 
 	"go.uber.org/zap"
 )

@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"gemini-web-to-api/internal/commons/models"
-	common "gemini-web-to-api/internal/commons/utils"
-	"gemini-web-to-api/internal/modules/claude/dto"
-	"gemini-web-to-api/internal/modules/providers"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/models"
+	common "github.com/lapplandkyouji/gemini2antigravity/internal/commons/utils"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/claude/dto"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/providers"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"

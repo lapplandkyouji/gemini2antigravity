@@ -5,7 +5,7 @@ import (
 )
 
 var Module = fx.Options(
-	fx.Provide(NewGeminiWebToAPI),
+	fx.Provide(NewApp),
 	fx.Provide(NewInferenceGuard),
 	fx.Invoke(RegisterFiberLifecycle),
 	fx.Invoke(RegisterUsageRoutes),

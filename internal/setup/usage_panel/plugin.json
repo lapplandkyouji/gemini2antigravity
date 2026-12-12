@@ -1,9 +1,9 @@
 {
-  "name": "agyb",
-  "displayName": "Gemini Web Gateway",
-  "description": "Local Gemini Web usage for the agyb gateway: requests, tokens, errors and per-model history.",
+  "name": "g2a",
+  "displayName": "Gemini2Antigravity Usage",
+  "description": "Local Gemini Web usage for the Gemini2Antigravity gateway: requests, tokens, errors and per-model history.",
   "version": "1.0.0",
   "author": {
-    "name": "agyb"
+    "name": "lapplandkyouji"
   }
 }

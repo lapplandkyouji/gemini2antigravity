@@ -72,7 +72,7 @@ body:
     attributes:
       label: Environment
       description: OS, Go/Docker version, and whether Antigravity is running.
-      placeholder: Windows 11, Go 1.24, agyb serve, Antigravity 1.x
+      placeholder: Windows 11, Go 1.24, g2a serve, Antigravity 1.x
     validations:
       required: true
 

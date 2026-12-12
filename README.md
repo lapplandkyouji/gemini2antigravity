@@ -29,7 +29,8 @@
 </p>
 
 <p align="center">
-  <b>Created with ❤️ by <a href="https://github.com/ntthanh2603">@ntthanh2603</a></b>
+  <b>Maintained by <a href="https://github.com/lapplandkyouji">@lapplandkyouji</a></b><br/>
+  Based on <a href="https://github.com/ntthanh2603/gemini-web-to-api">gemini-web-to-api</a> by <a href="https://github.com/ntthanh2603">@ntthanh2603</a>
 </p>
 
 > [!NOTE]
@@ -184,7 +185,7 @@ Your Gemini2Antigravity gateway is running at `http://localhost:4981` 🎉
 
 ## 🧩 Antigravity App + CLI (gateway mode)
 
-`agyb` points the Antigravity App and CLI at this local gateway, replaces the
+`g2a` points the Antigravity App and CLI at this local gateway, replaces the
 native model picker with Web-backed models, and restores native sign-in and
 models when you uninstall. It edits only the shared config, backs it up first,
 and keeps the gateway on loopback by default. Windows is the primary target;
@@ -193,15 +194,15 @@ the same commands work on macOS and Linux.
 ### Build and run
 
 ```powershell
-go build -o bin\agyb.exe ./cmd/agyb
+go build -o bin\g2a.exe ./cmd/g2a
 
 # Terminal 1: the gateway (real Gemini Web cookies required)
 $env:GEMINI_COOKIES = '__Secure-1PSID=...; __Secure-1PSIDTS=...'
-.\bin\agyb.exe serve
+.\bin\g2a.exe serve
 
 # Terminal 2: pick an ID from GET /v1beta/models, then restart Antigravity
 # (omit --default-model to let the installer choose for this account)
-.\bin\agyb.exe install --default-model gemini-auto-web --thinking-level high
+.\bin\g2a.exe install --default-model gemini-auto-web --thinking-level high
 ```
 
 The installer writes `~/.gemini/config/config.json` with:
@@ -253,23 +254,23 @@ tool-bridge retries. No prompts, replies, cookies or account identifiers are
 stored.
 
 ```powershell
-.\bin\agyb.exe usage              # totals, by model, by day, recent attempts
-.\bin\agyb.exe usage --json       # raw summary for scripts
-.\bin\agyb.exe usage --open       # open the dashboard in a browser
+.\bin\g2a.exe usage              # totals, by model, by day, recent attempts
+.\bin\g2a.exe usage --json       # raw summary for scripts
+.\bin\g2a.exe usage --open       # open the dashboard in a browser
 ```
 
 The dashboard is also at `http://127.0.0.1:4981/usage`, with JSON at
 `/usage.json`. It shows all-time and today's requests, errors, prompt,
 completion, thought and total tokens, plus per-model and per-day tables. When
 the Gemini Web page is readable it also shows Google's account-wide usage
-limits. The JSONL file is `~/.gemini/agyb/usage.jsonl`; set `AGY_USAGE_PATH` to
+limits. The JSONL file is `~/.gemini/g2a/usage.jsonl`; set `AGY_USAGE_PATH` to
 move it.
-`agyb usage` reads the gateway when it is running and falls back to the local
+`g2a usage` reads the gateway when it is running and falls back to the local
 file when it is not.
 
 #### Usage inside Antigravity
 
-`agyb install` also installs a small UI plugin called **Gemini Web Gateway**.
+`g2a install` also installs a small UI plugin called **Gemini2Antigravity Usage**.
 Open it from any conversation: side panel (Overview) -> **Plugins** ->
 **Gateway Usage**. The panel renders in Antigravity's side pane, refreshes every
 5 seconds, and falls back to the local JSONL file when the gateway is stopped.
@@ -279,8 +280,8 @@ the panel and its sidecar state, unless you pass `--keep-usage-panel`.
 
 #### Usage in the model picker
 
-On Windows, `agyb install` also adds `--remote-debugging-port=0` to the
-Antigravity shortcuts (Start Menu, Desktop and taskbar pins). `agyb serve` reads
+On Windows, `g2a install` also adds `--remote-debugging-port=0` to the
+Antigravity shortcuts (Start Menu, Desktop and taskbar pins). `g2a serve` reads
 the chosen port from `%APPDATA%\Antigravity\DevToolsActivePort` and injects a
 **View Usage** row into the model picker. The flyout follows the native quota
 layout and shows Google's own numbers for the signed-in Gemini Web account:
@@ -303,7 +304,7 @@ This is runtime DOM injection over Chromium's loopback-only DevTools endpoint:
 the App binary, `app.asar` and the language server are not modified.
 
 Use `--no-usage-menu` to skip the shortcut change, `--keep-usage-menu` on
-`uninstall` to leave it in place, or `AGY_UI_MENU=0` when running `agyb serve`
+`uninstall` to leave it in place, or `AGY_UI_MENU=0` when running `g2a serve`
 to disable injection. If you start Antigravity by another method, add
 `--remote-debugging-port=0` to that command yourself. `AGY_ANTIGRAVITY_DEBUG_PORT`
 overrides the detected port, and `AGY_UI_MENU_DEBUG=1` logs attach/detach events.
@@ -341,7 +342,7 @@ at the very end so the hub still treats them as custom models.
 
 ```powershell
 # Quit Antigravity and the CLI first
-.\bin\agyb.exe uninstall
+.\bin\g2a.exe uninstall
 ```
 
 `uninstall` removes only `gateway` and `models`; plugins, sidecars and
@@ -387,7 +388,7 @@ staleness, TLS/proxy failures, and Antigravity attach/install issues, see
 
 - 🌉 **Universal AI Bridge**: One server, three protocols (OpenAI, Claude, Gemini)
 - 🧩 **Antigravity App + CLI**: gateway-mode installer with Web-suffixed model IDs, account-reported Low/Medium/High effort variants in the model picker, automatic config backup, verbose thought summaries when the Gemini Web model returns them, and a clean uninstall that restores native models
-- 📊 **Local Usage Viewer**: a **View Usage** flyout in the model picker, an in-App side panel, `/usage` dashboard and `agyb usage` show request, error, prompt, completion, thought and total-token counts per model and per day without storing prompts or account data
+- 📊 **Local Usage Viewer**: a **View Usage** flyout in the model picker, an in-App side panel, `/usage` dashboard and `g2a usage` show request, error, prompt, completion, thought and total-token counts per model and per day without storing prompts or account data
 - 🔌 **Drop-in Replacement**: Works with existing OpenAI / Claude / Gemini SDKs
 - 🔄 **Smart Session Management**: Auto-rotates cookies to keep sessions alive
 - ⚡ **High Performance**: Built with Go and Fiber for speed
@@ -417,7 +418,7 @@ tracking and relative load monitoring — they are **not billing-grade**. Output
 counts include reasoning text. When a response carries `usageMetadata`, its
 prompt, candidate and `thoughtsTokenCount` values are used instead, and any
 count it leaves out falls back to the estimate. The local `/usage` dashboard and
-`agyb usage` record the same per-attempt metadata for the gateway itself.
+`g2a usage` record the same per-attempt metadata for the gateway itself.
 
 - **OpenAI**: streams end with a usage chunk when the request sets `stream_options: {"include_usage": true}`.
 - **Claude**: streams carry usage in `message_start` and `message_delta`; `/messages/count_tokens` uses the same estimate as `usage.input_tokens`.
@@ -448,7 +449,7 @@ Image, video and music generation report no token counts.
 | `GEMINI_MIN_GAP_MS`       | ❌ No    | `0`     | Lower bound of the random pause before each upstream call          |
 | `GEMINI_MAX_GAP_MS`       | ❌ No    | `0`     | Upper bound of the random pause before each upstream call; `0` disables the pacing |
 | `GEMINI_DEBUG_STREAM`     | ❌ No    | —       | Set to `1` to log every StreamGenerate chunk (for capturing new Gemini Web failure shapes) |
-| `AGY_USAGE_PATH`          | ❌ No    | `~/.gemini/agyb/usage.jsonl` | Where `agyb` appends metadata-only usage entries |
+| `AGY_USAGE_PATH`          | ❌ No    | `~/.gemini/g2a/usage.jsonl` | Where `g2a` appends metadata-only usage entries |
 | `AGY_UI_MENU`             | No    | `1`     | Set to `0` to disable the model picker **View Usage** injection |
 | `AGY_UI_MENU_DEBUG`       | No    | -       | Set to `1` to log DevTools attach/detach events                  |
 | `AGY_ANTIGRAVITY_DEBUG_PORT` | No | auto    | Override the port read from `%APPDATA%\Antigravity\DevToolsActivePort` |
@@ -817,9 +818,10 @@ If you find this project useful, please consider giving it a star! ⭐
 ## 🔗 Links
 
 - **GitHub**: [lapplandkyouji/gemini2antigravity](https://github.com/lapplandkyouji/gemini2antigravity)
+- **Upstream**: [ntthanh2603/gemini-web-to-api](https://github.com/ntthanh2603/gemini-web-to-api)
 - **Gemini Web**: [gemini.google.com](https://gemini.google.com)
 - **Issues**: [Report a bug](https://github.com/lapplandkyouji/gemini2antigravity/issues)
 
 ---
 
-**Created with ❤️ by [@ntthanh2603](https://github.com/ntthanh2603)**
+**Maintained by [@lapplandkyouji](https://github.com/lapplandkyouji). Originally based on [gemini-web-to-api](https://github.com/ntthanh2603/gemini-web-to-api) by [@ntthanh2603](https://github.com/ntthanh2603).**

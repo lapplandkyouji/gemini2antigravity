@@ -90,8 +90,8 @@ func TestClassifyMusicReplyRecognizesGeminiFailures(t *testing.T) {
 	// Replies observed from Gemini Web when the music tool did not run.
 	for text, code := range map[string]string{
 		"While I am currently unable to synthesize and output an audio file directly, here are lo-fi sources": VideoErrorRefused,
-		"I seem to be encountering an error. Can I try something else for you?":                                VideoErrorUpstream,
-		"I can create more videos as soon as your limit resets.":                                               VideoErrorQuota,
+		"I seem to be encountering an error. Can I try something else for you?":                               VideoErrorUpstream,
+		"I can create more videos as soon as your limit resets.":                                              VideoErrorQuota,
 	} {
 		if err := classifyMusicReply(text); err == nil || err.Code != code {
 			t.Fatalf("%q classified as %v, want %s", text, err, code)

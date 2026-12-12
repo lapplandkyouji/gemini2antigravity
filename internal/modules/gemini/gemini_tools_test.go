@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"gemini-web-to-api/internal/modules/gemini/dto"
-	"gemini-web-to-api/internal/modules/providers"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/gemini/dto"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/providers"
 
 	"go.uber.org/zap"
 )

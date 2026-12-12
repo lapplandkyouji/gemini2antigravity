@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"gemini-web-to-api/internal/modules/providers"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/providers"
 )
 
 const (
@@ -186,7 +186,7 @@ func Install(opts InstallOptions) error {
 		if len(modelIDs) == 0 {
 			found, fetchErr := FetchModels(opts.ModelsURL, opts.APIKey)
 			if fetchErr != nil {
-				return fmt.Errorf("could not fetch models from %s: %w; start `agyb serve` first, pass --models-url, or use --gateway-only", opts.ModelsURL, fetchErr)
+				return fmt.Errorf("could not fetch models from %s: %w; start `g2a serve` first, pass --models-url, or use --gateway-only", opts.ModelsURL, fetchErr)
 			}
 			for _, m := range found {
 				models.List = append(models.List, toConfigModels(m, opts)...)
@@ -299,7 +299,7 @@ type verboseState struct {
 }
 
 func verboseStatePath(configPath string) string {
-	return configPath + ".agyb-state.json"
+	return configPath + ".g2a-state.json"
 }
 
 // captureVerboseState reads the original preference. An existing state file is

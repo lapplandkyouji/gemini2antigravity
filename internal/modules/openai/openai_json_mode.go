@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"gemini-web-to-api/internal/commons/utils"
-	"gemini-web-to-api/internal/modules/openai/dto"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/utils"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/modules/openai/dto"
 
 	"go.uber.org/zap"
 )

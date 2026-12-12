@@ -13,6 +13,11 @@
   <a href="README.md">English</a> | Tiếng Việt
 </p>
 
+<p align="center">
+  <b>Duy trì bởi <a href="https://github.com/lapplandkyouji">@lapplandkyouji</a></b><br/>
+  Dựa trên <a href="https://github.com/ntthanh2603/gemini-web-to-api">gemini-web-to-api</a> của <a href="https://github.com/ntthanh2603">@ntthanh2603</a>
+</p>
+
 > [!NOTE]
 > Dự án dành cho **nghiên cứu và học tập**. Hãy dùng có trách nhiệm và không dùng cho mục đích thương mại.
 
@@ -161,19 +166,19 @@ Gateway mặc định chạy tại `http://127.0.0.1:4981`.
 
 ## Chế độ gateway Antigravity
 
-`agyb` trỏ Antigravity App/CLI vào gateway cục bộ, thay model picker bằng model Gemini Web và khôi phục cấu hình gốc khi gỡ. Công cụ chỉ sửa file cấu hình dùng chung, sao lưu trước khi sửa và giữ gateway trên loopback.
+`g2a` trỏ Antigravity App/CLI vào gateway cục bộ, thay model picker bằng model Gemini Web và khôi phục cấu hình gốc khi gỡ. Công cụ chỉ sửa file cấu hình dùng chung, sao lưu trước khi sửa và giữ gateway trên loopback.
 
 ### Build và chạy
 
 ```powershell
-go build -o bin\agyb.exe ./cmd/agyb
+go build -o bin\g2a.exe ./cmd/g2a
 
 # Terminal 1: gateway (cần cookie Gemini Web còn hiệu lực)
 $env:GEMINI_COOKIES = '__Secure-1PSID=...; __Secure-1PSIDTS=...'
-.\bin\agyb.exe serve
+.\bin\g2a.exe serve
 
 # Terminal 2: chọn ID từ GET /v1beta/models rồi cài
-.\bin\agyb.exe install --default-model gemini-auto-web --thinking-level high
+.\bin\g2a.exe install --default-model gemini-auto-web --thinking-level high
 ```
 
 Nếu bỏ `--default-model`, installer tự chọn **Auto** khi tài khoản có Auto; nếu Auto không có level, nó dùng một entry Auto duy nhất.
@@ -221,15 +226,15 @@ Muốn dùng Deeper/Neon, tài khoản phải thực sự có quyền Neon do Go
 ### Quota và usage
 
 ```powershell
-.\bin\agyb.exe usage              # tổng hợp, theo model, theo ngày
-.\bin\agyb.exe usage --json       # JSON cho script
-.\bin\agyb.exe usage --open       # mở dashboard
+.\bin\g2a.exe usage              # tổng hợp, theo model, theo ngày
+.\bin\g2a.exe usage --json       # JSON cho script
+.\bin\g2a.exe usage --open       # mở dashboard
 ```
 
 Dashboard: `http://127.0.0.1:4981/usage`, JSON: `/usage.json`.
 
 - Usage nội bộ ghi metadata mỗi lần gọi upstream: model, thời gian, token, lỗi. Không ghi prompt, câu trả lời, cookie hay định danh tài khoản.
-- File JSONL mặc định: `~/.gemini/agyb/usage.jsonl`; đổi bằng `AGY_USAGE_PATH`.
+- File JSONL mặc định: `~/.gemini/g2a/usage.jsonl`; đổi bằng `AGY_USAGE_PATH`.
 - Quota hiển thị số thật của Google từ trang `https://gemini.google.com/u/<slot>/usage` (hai pool `GXU_FIVE_HOURLY` và `GXU_WEEKLY`), cache 1 phút.
 - Đây là hạn mức **Gemini Web của tài khoản**, không phải quota riêng của Antigravity hay từng model.
 - Nếu không đọc được trang usage, gateway giữ snapshot tốt gần nhất và ghi **cached**; nếu chưa có snapshot, nó dùng số đếm request của gateway và ghi rõ, không bịa `% còn lại`.
@@ -256,7 +261,7 @@ Tên không có `-web` vẫn dùng làm alias khi gọi trực tiếp `/openai`,
 
 ```powershell
 # Thoát Antigravity và CLI trước
-.\bin\agyb.exe uninstall
+.\bin\g2a.exe uninstall
 ```
 
 `uninstall` chỉ xoá `gateway` và `models`, giữ plugin, sidecar và `userSettings`. Nó khôi phục preference Conversation steps nếu vẫn là giá trị installer đã đặt, và khôi phục shortcut Antigravity trên Windows (trừ khi dùng `--keep-usage-menu`). Khởi động lại App để quay về model gốc của Google.
@@ -403,7 +408,7 @@ Một số proxy MITM chặn TLS đến Google. Kiểm tra chứng chỉ proxy, 
 
 ### Antigravity báo không kết nối được gateway
 
-- Chắc chắn `agyb serve` đang chạy ở `127.0.0.1:4981`.
+- Chắc chắn `g2a serve` đang chạy ở `127.0.0.1:4981`.
 - Kiểm tra `GET /health`.
 - Nếu đổi cổng, cài lại để cập nhật `gateway.url`.
 - Nếu App đang chạy khi cài, thoát App rồi cài lại (hoặc dùng `--force` nếu hiểu rủi ro).
@@ -431,5 +436,6 @@ Xem thêm hướng dẫn chi tiết bằng tiếng Anh tại [docs/TROUBLESHOOTI
 ## Đóng góp và giấy phép
 
 - Mở issue/PR tại [github.com/lapplandkyouji/gemini2antigravity](https://github.com/lapplandkyouji/gemini2antigravity).
+- Mã nguồn gốc: [gemini-web-to-api](https://github.com/ntthanh2603/gemini-web-to-api) của [@ntthanh2603](https://github.com/ntthanh2603).
 - Chạy `go test ./...` và `go vet ./...` trước khi gửi PR.
-- Giấy phép: xem [LICENSE](LICENSE).
+- Giấy phép: xem [LICENSE](LICENSE) (MIT).

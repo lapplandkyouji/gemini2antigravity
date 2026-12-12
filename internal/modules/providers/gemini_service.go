@@ -22,9 +22,9 @@ import (
 	"sync"
 	"time"
 
-	"gemini-web-to-api/internal/commons/configs"
-	"gemini-web-to-api/internal/commons/utils"
-	"gemini-web-to-api/internal/usage"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/configs"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/utils"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/usage"
 
 	"github.com/google/uuid"
 	"github.com/imroc/req/v3"

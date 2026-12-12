@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"gemini-web-to-api/internal/commons/models"
+	"github.com/lapplandkyouji/gemini2antigravity/internal/commons/models"
 )
 
 const (

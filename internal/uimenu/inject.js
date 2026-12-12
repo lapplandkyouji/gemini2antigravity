@@ -1,4 +1,4 @@
-// Injected into Antigravity's hub renderer by `agyb serve` over the Chrome
+// Injected into Antigravity's hub renderer by `g2a serve` over the Chrome
 // DevTools Protocol. It adds a "View Usage" item to the model picker and shows
 // a flyout that follows the native quota panel layout: the same header, group
 // title, rows and reset text.
@@ -12,17 +12,17 @@
 // instead of inventing a quota. It never touches prompts, replies, cookies or
 // account identifiers.
 //
-// This file is embedded in the agyb binary. __AGYB_GATEWAY_URL__ is replaced
+// This file is embedded in the g2a binary. __G2A_GATEWAY_URL__ is replaced
 // before injection.
 (() => {
   "use strict";
 
-  const GATEWAY_DEFAULT = "__AGYB_GATEWAY_URL__";
+  const GATEWAY_DEFAULT = "__G2A_GATEWAY_URL__";
 
-  const STYLE_ID = "agyb-usage-menu-style";
-  const ROW_ID = "agyb-usage-menu-row";
-  const POP_ID = "agyb-usage-menu-popover";
-  const INSTALL_FLAG = "__agybUsageMenuInstalled";
+  const STYLE_ID = "g2a-usage-menu-style";
+  const ROW_ID = "g2a-usage-menu-row";
+  const POP_ID = "g2a-usage-menu-popover";
+  const INSTALL_FLAG = "__g2aUsageMenuInstalled";
   const FIVE_HOURS = 5 * 60 * 60 * 1000;
   const WEEK = 7 * 24 * 60 * 60 * 1000;
 
@@ -64,7 +64,7 @@
         text-align: left;
         overscroll-behavior: contain;
       }
-      .agyb-quota-spinner {
+      .g2a-quota-spinner {
         display: inline-block;
         width: 12px;
         height: 12px;
@@ -72,10 +72,10 @@
         border-radius: 9999px;
         border: 2px solid currentColor;
         border-top-color: transparent;
-        animation: agyb-quota-spin 0.8s linear infinite;
+        animation: g2a-quota-spin 0.8s linear infinite;
       }
-      .agyb-quota-spinner-lg { width: 20px; height: 20px; }
-      @keyframes agyb-quota-spin { to { transform: rotate(360deg); } }
+      .g2a-quota-spinner-lg { width: 20px; height: 20px; }
+      @keyframes g2a-quota-spin { to { transform: rotate(360deg); } }
     `;
 
     function element(tag, className, text) {
@@ -375,7 +375,7 @@
       );
       header.append(element("span", "", "Usage"));
       const slot = element("span", "flex w-3 h-3 shrink-0 items-center justify-center");
-      slot.append(element("span", "agyb-quota-spinner"));
+      slot.append(element("span", "g2a-quota-spinner"));
       header.append(slot);
       panel.append(header);
 
@@ -385,7 +385,7 @@
       );
       status.setAttribute("role", "status");
       status.setAttribute("aria-live", "polite");
-      status.append(element("span", "agyb-quota-spinner agyb-quota-spinner-lg"), element("span", "", "Refreshing..."));
+      status.append(element("span", "g2a-quota-spinner g2a-quota-spinner-lg"), element("span", "", "Refreshing..."));
       panel.append(status);
       return panel;
     }
@@ -553,7 +553,7 @@
       );
       row.setAttribute("role", "menuitem");
       row.tabIndex = 0;
-      row.setAttribute("data-testid", "agyb-model-selector-view-usage");
+      row.setAttribute("data-testid", "g2a-model-selector-view-usage");
 
       const label = element("span", "flex items-center gap-1.5 min-w-0 flex-1 truncate");
       label.append(icon(SPEED_ICON, 16), element("span", "text-sm flex-1", "View Usage"));
