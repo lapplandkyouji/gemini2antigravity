@@ -3,7 +3,7 @@ package gemini
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -21,13 +21,16 @@ type GeminiService struct {
 	log    *zap.Logger
 	// generate sends a prompt to Gemini; tests replace it.
 	generate func(ctx context.Context, prompt string, options ...providers.GenerateOption) (*providers.Response, error)
+	// generateStream is the incremental path used by streamGenerateContent.
+	generateStream func(ctx context.Context, prompt string, onEvent func(providers.StreamEvent) error, options ...providers.GenerateOption) (*providers.Response, error)
 }
 
 func NewGeminiService(client *providers.Client, log *zap.Logger) *GeminiService {
 	return &GeminiService{
-		client:   client,
-		log:      log,
-		generate: client.GenerateContent,
+		client:         client,
+		log:            log,
+		generate:       client.GenerateContent,
+		generateStream: client.GenerateContentStream,
 	}
 }
 
@@ -49,11 +52,17 @@ func (s *GeminiService) GenerateContent(ctx context.Context, modelID string, req
 	}
 
 	// Logic: Call Provider
-	opts := []providers.GenerateOption{providers.WithModel(modelID)}
-	if len(inputFiles) > 0 {
-		opts = append(opts, providers.WithInputFiles(inputFiles))
+	opts := generationOptions(modelID, req, inputFiles)
+	var response *providers.Response
+	var functionCalls []dto.FunctionCall
+	var content string
+	if req.HasToolsEnabled() {
+		// The bridge validates the call and retries with feedback when it is
+		// unusable, so a broken call never reaches the client.
+		response, functionCalls, content, err = s.generateToolBridge(ctx, req, prompt, opts)
+	} else {
+		response, err = s.generate(ctx, prompt, opts...)
 	}
-	response, err := s.generate(ctx, prompt, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -63,11 +72,10 @@ func (s *GeminiService) GenerateContent(ctx context.Context, modelID string, req
 	finishReason := "STOP"
 
 	if response.ReasoningText != "" {
-		resParts = append(resParts, dto.Part{Text: response.ReasoningText, Thought: true})
+		resParts = append(resParts, thoughtPart(response.ReasoningText))
 	}
 
 	if req.HasToolsEnabled() {
-		functionCalls, content := s.parseToolBridgeOutput(req, response.Text)
 		if len(functionCalls) > 0 {
 			for _, fc := range functionCalls {
 				resParts = append(resParts, dto.Part{FunctionCall: &fc})
@@ -120,6 +128,7 @@ func (s *GeminiService) GenerateContent(ctx context.Context, modelID string, req
 		UsageMetadata: &dto.UsageMetadata{
 			PromptTokenCount:     int32(tokens.PromptTokens),
 			CandidatesTokenCount: int32(tokens.CompletionTokens),
+			ThoughtsTokenCount:   int32(utils.EstimateTokens(response.ReasoningText)),
 			TotalTokenCount:      int32(tokens.TotalTokens),
 		},
 	}, nil
@@ -219,13 +228,209 @@ func historyPartText(part dto.Part) string {
 	return ""
 }
 
-// GenerateContentStream handles Gemini's streaming simulation logic in the service layer.
+var errStreamStopped = fmt.Errorf("client stopped the stream")
+
+// GenerateContentStream forwards Gemini Web's incremental text and thought
+// summary as Gemini API stream events. Tool calls are parsed from the finished
+// bridge reply, because a function call is only usable once its JSON is whole.
 func (s *GeminiService) GenerateContentStream(ctx context.Context, modelID string, req dto.GeminiGenerateRequest, onEvent func(dto.GeminiGenerateResponse) bool) error {
-	resp, err := s.GenerateContent(ctx, modelID, req)
+	prompt, inputFiles, err := s.buildPrompt(req)
 	if err != nil {
 		return err
 	}
-	return s.streamContent(ctx, resp, onEvent)
+	opts := generationOptions(modelID, req, inputFiles)
+	toolsEnabled := req.HasToolsEnabled()
+
+	var sawText, sawReasoning bool
+	emit := func(resp dto.GeminiGenerateResponse) bool {
+		return onEvent(resp)
+	}
+	emitPart := func(part dto.Part) bool {
+		return emit(dto.GeminiGenerateResponse{
+			Candidates: []dto.Candidate{{
+				Index:   0,
+				Content: dto.Content{Role: "model", Parts: []dto.Part{part}},
+			}},
+		})
+	}
+
+	response, err := s.generateStream(ctx, prompt, func(ev providers.StreamEvent) error {
+		if ev.ReasoningDelta != "" {
+			sawReasoning = true
+			if !emitPart(thoughtPart(ev.ReasoningDelta)) {
+				return errStreamStopped
+			}
+		}
+		if ev.TextDelta != "" && !toolsEnabled {
+			sawText = true
+			if !emitPart(dto.Part{Text: ev.TextDelta}) {
+				return errStreamStopped
+			}
+		}
+		return nil
+	}, opts...)
+	if err == errStreamStopped {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	usage := responseUsage(response, prompt)
+
+	if toolsEnabled {
+		// The bridge asked for JSON; its text must not be shown as the answer.
+		if !sawReasoning && response.ReasoningText != "" {
+			if !emitPart(thoughtPart(response.ReasoningText)) {
+				return nil
+			}
+		}
+		functionCalls, content, err := s.parseToolBridgeOutput(req, response.Text)
+		if err == nil && requiresToolCall(req) && len(functionCalls) == 0 {
+			err = errors.New("the reply contained no tool call")
+		}
+		if err != nil {
+			// The streamed reasoning is already on the wire, so spend one
+			// extra request to repair the call instead of failing the turn.
+			response, functionCalls, content, err = s.repairToolBridge(ctx, req, prompt, opts, err)
+			if err != nil {
+				return err
+			}
+			usage = responseUsage(response, prompt)
+		}
+		if len(functionCalls) > 0 {
+			parts := make([]dto.Part, 0, len(functionCalls))
+			for i := range functionCalls {
+				fc := functionCalls[i]
+				parts = append(parts, dto.Part{FunctionCall: &fc})
+			}
+			emit(dto.GeminiGenerateResponse{
+				Candidates: []dto.Candidate{{
+					Index:        0,
+					Content:      dto.Content{Role: "model", Parts: parts},
+					FinishReason: "STOP",
+				}},
+				UsageMetadata: usage,
+			})
+			return nil
+		}
+		if content != "" && !sawText {
+			if !emitPart(dto.Part{Text: content}) {
+				return nil
+			}
+		}
+		emit(dto.GeminiGenerateResponse{
+			Candidates:    []dto.Candidate{{Index: 0, FinishReason: "STOP"}},
+			UsageMetadata: usage,
+		})
+		return nil
+	}
+
+	if !sawReasoning && response.ReasoningText != "" {
+		if !emitPart(thoughtPart(response.ReasoningText)) {
+			return nil
+		}
+	}
+	if !sawText && response.Text != "" {
+		if !emitPart(dto.Part{Text: response.Text}) {
+			return nil
+		}
+	}
+
+	final := dto.Candidate{Index: 0, FinishReason: "STOP"}
+	var fileParts []dto.Part
+	for _, image := range response.Images {
+		fileParts = append(fileParts, dto.Part{
+			FileData: &dto.FileData{MimeType: image.MimeType, FileURI: image.URL},
+		})
+	}
+	for _, canvas := range providers.CanvasFiles(response.Canvases) {
+		fileParts = append(fileParts, dto.Part{
+			InlineData: &dto.InlineData{
+				MimeType:    canvas.MimeType,
+				Data:        base64.StdEncoding.EncodeToString([]byte(canvas.Content)),
+				DisplayName: canvas.FileName,
+			},
+		})
+	}
+	if len(fileParts) > 0 {
+		final.Content = dto.Content{Role: "model", Parts: fileParts}
+	}
+	emit(dto.GeminiGenerateResponse{
+		Candidates:    []dto.Candidate{final},
+		UsageMetadata: usage,
+	})
+	return nil
+}
+
+// generationOptions applies the request's model, thinking level and uploaded
+// files to the provider call. Antigravity's xhigh/max levels are clamped onto
+// Gemini Web's highest available level.
+func generationOptions(modelID string, req dto.GeminiGenerateRequest, inputFiles []providers.InputFile) []providers.GenerateOption {
+	opts := []providers.GenerateOption{providers.WithModel(modelID)}
+	if level := thinkingLevelForRequest(req); level != "" {
+		opts = append(opts, providers.WithThinkingLevel(level))
+	}
+	if len(inputFiles) > 0 {
+		opts = append(opts, providers.WithInputFiles(inputFiles))
+	}
+	return opts
+}
+
+func thinkingLevelForRequest(req dto.GeminiGenerateRequest) string {
+	if req.GenerationConfig == nil || req.GenerationConfig.ThinkingConfig == nil {
+		return ""
+	}
+	tc := req.GenerationConfig.ThinkingConfig
+	switch strings.ToLower(strings.TrimSpace(tc.ThinkingLevel)) {
+	case "low", "medium", "high":
+		return strings.ToLower(strings.TrimSpace(tc.ThinkingLevel))
+	case "xhigh", "max":
+		return "high"
+	case "minimal", "none":
+		return "low"
+	}
+	switch {
+	case tc.ThinkingBudget >= 8192:
+		return "high"
+	case tc.ThinkingBudget >= 2048:
+		return "medium"
+	case tc.ThinkingBudget > 0:
+		return "low"
+	}
+	return ""
+}
+
+func responseUsage(response *providers.Response, prompt string) *dto.UsageMetadata {
+	thoughts := int32(0)
+	if response != nil {
+		thoughts = int32(utils.EstimateTokens(response.ReasoningText))
+	}
+	if response != nil && response.Usage != nil {
+		return &dto.UsageMetadata{
+			PromptTokenCount:     int32(response.Usage.PromptTokens),
+			CandidatesTokenCount: int32(response.Usage.CompletionTokens),
+			ThoughtsTokenCount:   thoughts,
+			TotalTokenCount:      int32(response.Usage.TotalTokens),
+		}
+	}
+	tokens := response.CountTokens(prompt)
+	return &dto.UsageMetadata{
+		PromptTokenCount:     int32(tokens.PromptTokens),
+		CandidatesTokenCount: int32(tokens.CompletionTokens),
+		ThoughtsTokenCount:   thoughts,
+		TotalTokenCount:      int32(tokens.TotalTokens),
+	}
+}
+
+// thoughtSignatureSkip is base64("skip_thought_signature_validator"), the
+// sentinel Gemini clients accept when they only need to carry a thought part
+// through their own state. Gemini Web exposes thought summaries but no signed
+// thought bytes, so the gateway marks them as already validated.
+const thoughtSignatureSkip = "c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I="
+
+func thoughtPart(text string) dto.Part {
+	return dto.Part{Text: text, Thought: true, ThoughtSignature: thoughtSignatureSkip}
 }
 
 // streamContent replays a finished response as streamGenerateContent chunks.
@@ -292,16 +497,6 @@ func (s *GeminiService) streamContent(ctx context.Context, resp *dto.GeminiGener
 	return nil
 }
 
-type toolBridgePayload struct {
-	ToolCalls []toolBridgeCall `json:"tool_calls"`
-	Content   string           `json:"content"`
-}
-
-type toolBridgeCall struct {
-	Name      string          `json:"name"`
-	Arguments json.RawMessage `json:"arguments"`
-}
-
 func (s *GeminiService) buildToolBridgePrompt(req dto.GeminiGenerateRequest, basePrompt string) string {
 	var b strings.Builder
 	b.WriteString("You are a Gemini assistant running behind a bridge that supports function calling.\n")
@@ -338,50 +533,6 @@ func (s *GeminiService) buildToolBridgePrompt(req dto.GeminiGenerateRequest, bas
 	b.WriteString("\nConversation:\n")
 	b.WriteString(basePrompt)
 	return b.String()
-}
-
-func (s *GeminiService) parseToolBridgeOutput(req dto.GeminiGenerateRequest, text string) ([]dto.FunctionCall, string) {
-	text = utils.StripAutoLinkedURLs(text)
-	cleaned := utils.StripCodeFence(text)
-	if cleaned == "" {
-		return nil, ""
-	}
-
-	var payload struct {
-		Status    string           `json:"status"`
-		ToolCalls []toolBridgeCall `json:"tool_calls"`
-		Content   string           `json:"content"`
-	}
-
-	if err := json.Unmarshal([]byte(cleaned), &payload); err != nil {
-		if err := json.Unmarshal([]byte(utils.EscapeJSONStringControlChars(cleaned)), &payload); err != nil {
-			obj := utils.ExtractFirstJSONObject(text)
-			if obj == "" || (json.Unmarshal([]byte(obj), &payload) != nil &&
-				json.Unmarshal([]byte(utils.EscapeJSONStringControlChars(obj)), &payload) != nil) {
-				return nil, text
-			}
-		}
-	}
-
-	if payload.Status == "call" && len(payload.ToolCalls) > 0 {
-		calls := make([]dto.FunctionCall, 0, len(payload.ToolCalls))
-		for _, tc := range payload.ToolCalls {
-			// Only declared tools that tool_config allows reach the client.
-			if !req.DeclaresFunction(tc.Name) || !req.AllowsFunction(tc.Name) {
-				s.log.Warn("Dropped a tool call for an undeclared or disallowed function", zap.String("name", tc.Name))
-				continue
-			}
-			calls = append(calls, dto.FunctionCall{
-				Name: tc.Name,
-				Args: tc.Arguments,
-			})
-		}
-		if len(calls) > 0 {
-			return calls, ""
-		}
-	}
-
-	return nil, payload.Content
 }
 
 func (s *GeminiService) IsHealthy() bool {

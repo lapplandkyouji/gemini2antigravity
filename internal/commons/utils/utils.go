@@ -370,10 +370,17 @@ func StripCodeFence(text string) string {
 	trimmed = strings.TrimPrefix(trimmed, "json")
 	trimmed = strings.TrimPrefix(trimmed, "JSON")
 	trimmed = strings.TrimSpace(trimmed)
-	if idx := strings.LastIndex(trimmed, "```"); idx >= 0 {
-		trimmed = strings.TrimSpace(trimmed[:idx])
+	idx := strings.LastIndex(trimmed, "```")
+	if idx < 0 {
+		return trimmed
 	}
-	return trimmed
+	// Only unwrap when the closing fence ends the reply. A model often drafts a
+	// tool call in one fenced block and then writes the bridge JSON after it;
+	// cutting at the first closing fence would delete the JSON the caller needs.
+	if strings.TrimSpace(trimmed[idx+len("```"):]) != "" {
+		return strings.TrimSpace(text)
+	}
+	return strings.TrimSpace(trimmed[:idx])
 }
 
 // StripCitationArtifacts removes the citation, code-event and redundant URL

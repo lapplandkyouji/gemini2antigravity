@@ -184,8 +184,10 @@ func (h *GeminiController) HandleV1BetaStreamGenerateContent(c fiber.Ctx) error 
 
 	useSSE := c.Query("alt") == "sse"
 	if useSSE {
-		c.Set("Content-Type", "text/event-stream")
+		c.Set("Content-Type", "text/event-stream; charset=utf-8")
 		c.Set("Cache-Control", "no-cache")
+		c.Set("Connection", "keep-alive")
+		c.Set("X-Accel-Buffering", "no")
 	} else {
 		c.Set("Content-Type", "application/x-ndjson")
 	}

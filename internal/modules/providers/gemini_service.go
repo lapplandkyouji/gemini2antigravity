@@ -278,6 +278,9 @@ func (c *Client) refreshSessionToken(ctx context.Context) error {
 
 	resp1, err := tmpClient.R().SetContext(ctx).Get("https://www.google.com/")
 	extraCookies := ""
+	if strings.TrimSpace(os.Getenv("GEMINI_WEB_BASE_URL")) != "" {
+		err = fmt.Errorf("skipped google.com warm-up with a local Gemini Web base URL")
+	}
 	if err == nil {
 		parts := []string{}
 		for _, ck := range resp1.Cookies() {
@@ -328,7 +331,11 @@ func (c *Client) refreshSessionToken(ctx context.Context) error {
 		},
 	}
 
-	req1, _ := http.NewRequestWithContext(ctx, "GET", "https://gemini.google.com/?hl=en", nil)
+	webBase := strings.TrimRight(strings.TrimSpace(os.Getenv("GEMINI_WEB_BASE_URL")), "/")
+	if webBase == "" {
+		webBase = "https://gemini.google.com"
+	}
+	req1, _ := http.NewRequestWithContext(ctx, "GET", webBase+"/?hl=en", nil)
 	for k, v := range commonHeaders {
 		req1.Header.Set(k, v)
 	}
@@ -375,6 +382,19 @@ func (c *Client) refreshSessionToken(ctx context.Context) error {
 
 	// Merge cookies from the init response into cookieStr
 	cookieStr, _ = applySetCookies(cookieStr, resp.Cookies())
+
+	// A rejected session redirects to accounts.google.com, whose sign-in page
+	// can still carry an SNlM0e-looking token. Detect the redirect first so an
+	// expired cookie is not misreported as an RPC failure later.
+	var finalURL *url.URL
+	if resp.Request != nil {
+		finalURL = resp.Request.URL
+	}
+	if signedOutPage(finalURL, body) {
+		const message = "authentication failed: GEMINI_COOKIES is invalid or expired; sign in at https://gemini.google.com and copy fresh __Secure-1PSID and __Secure-1PSIDTS"
+		c.log.Info(message)
+		return errors.New(message)
+	}
 
 	matches := accessTokenRegex.FindStringSubmatch(body)
 	if len(matches) < 2 {
@@ -621,9 +641,19 @@ func (c *Client) ResolveModel(requested string) (ModelInfo, error) {
 }
 
 func (c *Client) generateContent(ctx context.Context, prompt string, metadata []interface{}, options ...GenerateOption) (*Response, error) {
+	return c.generateContentWithSink(ctx, prompt, metadata, nil, options...)
+}
+
+func (c *Client) generateContentWithSink(ctx context.Context, prompt string, metadata []interface{}, sink *streamSink, options ...GenerateOption) (*Response, error) {
 	config := &GenerateConfig{}
 	for _, opt := range options {
 		opt(config)
+	}
+	if sink != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		sink.cancel = cancel
+		defer cancel()
 	}
 	thinkingLevel, err := ParseThinkingLevel(config.ThinkingLevel)
 	if err != nil {
@@ -731,8 +761,10 @@ func (c *Client) generateContent(ctx context.Context, prompt string, metadata []
 		maxAttempts = 1
 	}
 
-	// Use a plain http.Client to avoid cookie accumulation issues with the req library
-	plainClient := &http.Client{Timeout: 5 * time.Minute}
+	// Use a plain http.Client to avoid cookie accumulation issues with the req library.
+	// The request context and the stream's first-response/idle timers bound a
+	// stalled generation; a fixed total timeout would cut off long agent turns.
+	plainClient := &http.Client{Timeout: 15 * time.Minute}
 
 	totalStart := time.Now()
 
@@ -753,6 +785,9 @@ func (c *Client) generateContent(ctx context.Context, prompt string, metadata []
 			}
 		}
 
+		if sink != nil {
+			sink.resetAttempt()
+		}
 		formBody, generateURL, modelHeaders, err := buildAttempt()
 		if err != nil {
 			return nil, err
@@ -810,8 +845,21 @@ func (c *Client) generateContent(ctx context.Context, prompt string, metadata []
 		if config.Video != nil || config.Music != nil {
 			firstResponseTimeout, streamIdleTimeout = 0, 0
 		}
-		respBytes, err := readGenerateStream(ctx, httpResp.Body, firstResponseTimeout, streamIdleTimeout, c.streamDebugLogger())
+		onChunk := c.streamDebugLogger()
+		if sink != nil {
+			debugLogger := onChunk
+			onChunk = func(elapsed time.Duration, chunk []byte) {
+				if debugLogger != nil {
+					debugLogger(elapsed, chunk)
+				}
+				sink.feed(chunk)
+			}
+		}
+		respBytes, err := readGenerateStream(ctx, httpResp.Body, firstResponseTimeout, streamIdleTimeout, onChunk)
 		if err != nil {
+			if sink != nil && sink.err != nil {
+				return nil, sink.err
+			}
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return nil, ctxErr
 			}
@@ -821,7 +869,13 @@ func (c *Client) generateContent(ctx context.Context, prompt string, metadata []
 				zap.Int("attempt", attempt),
 				zap.Duration("elapsed", time.Since(httpStart)),
 			)
+			if sink != nil && sink.emitted {
+				return nil, lastErr
+			}
 			continue
+		}
+		if sink != nil && sink.err != nil {
+			return nil, sink.err
 		}
 		respBody := string(respBytes)
 
@@ -832,6 +886,9 @@ func (c *Client) generateContent(ctx context.Context, prompt string, metadata []
 		if parseErr != nil {
 			parseErr = annotateAttachmentError(parseErr, len(uploadedFiles))
 			lastErr = parseErr
+			if sink != nil && sink.emitted {
+				return nil, parseErr
+			}
 			var rejected *RequestRejectedError
 			if errors.As(parseErr, &rejected) && !rejected.Retryable() {
 				c.log.Warn("Gemini rejected the request; not retrying",
@@ -853,6 +910,9 @@ func (c *Client) generateContent(ctx context.Context, prompt string, metadata []
 				zap.String("reply", strings.TrimSpace(result.Text)),
 				zap.Int("attempt", attempt),
 			)
+			if sink != nil && sink.emitted {
+				return nil, lastErr
+			}
 			continue
 		}
 		result.Model = selectedModel.ID
@@ -875,6 +935,11 @@ func (c *Client) generateContent(ctx context.Context, prompt string, metadata []
 		if config.Canvas {
 			result.Model += CanvasModelSuffix
 			result.RequestedModel += CanvasModelSuffix
+		}
+		if sink != nil {
+			if err := sink.finish(result); err != nil {
+				return nil, err
+			}
 		}
 		c.log.Debug("GenerateContent timing",
 			zap.Duration("gemini_server_rtt", httpDuration),
@@ -2028,9 +2093,31 @@ var DefaultHeaders = map[string]string{
 	"X-Same-Domain": "1",
 }
 
+// signedOutPage reports a session Google no longer accepts. The init page
+// redirects to accounts.google.com, and the sign-in page can still carry an
+// SNlM0e-looking token, so checking only for that token would miss it.
+func signedOutPage(finalURL *url.URL, body string) bool {
+	if finalURL != nil {
+		host := strings.ToLower(finalURL.Hostname())
+		if host == "accounts.google.com" || strings.HasSuffix(host, ".accounts.google.com") {
+			return true
+		}
+	}
+	return strings.Contains(body, "Sign in - Google Accounts")
+}
+
 func geminiAccountURL(endpoint, authUser string) string {
+	// GEMINI_WEB_BASE_URL lets the test harness point the provider at a local
+	// fake of Gemini Web. It is not needed in normal use.
+	base := strings.TrimRight(strings.TrimSpace(os.Getenv("GEMINI_WEB_BASE_URL")), "/")
+	if base != "" {
+		endpoint = strings.Replace(endpoint, "https://gemini.google.com", base, 1)
+	}
 	if authUser == "" {
 		return endpoint
+	}
+	if base != "" {
+		return strings.Replace(endpoint, base+"/", base+"/u/"+authUser+"/", 1)
 	}
 	return strings.Replace(endpoint, "https://gemini.google.com/", "https://gemini.google.com/u/"+authUser+"/", 1)
 }

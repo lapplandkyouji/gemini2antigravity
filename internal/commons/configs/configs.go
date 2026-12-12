@@ -15,7 +15,15 @@ type Config struct {
 	OpenAI    OpenAIConfig
 	Server    ServerConfig
 	RateLimit RateLimitConfig
+	Gateway   GatewayConfig
 	LogLevel  string
+}
+
+// GatewayConfig controls the local Antigravity gateway endpoint. The API key is
+// optional and is only enforced when non-empty; loopback binding is the primary
+// security boundary.
+type GatewayConfig struct {
+	APIKey string
 }
 
 type RateLimitConfig struct {
@@ -74,6 +82,10 @@ type OpenAIConfig struct {
 
 type ServerConfig struct {
 	Port string
+	// Host is the listen address. It defaults to loopback because the gateway
+	// is meant for Antigravity on the same machine; bind 0.0.0.0 explicitly to
+	// serve other devices and accept the Windows Firewall prompt.
+	Host string
 }
 
 const (
@@ -110,9 +122,14 @@ func New() (*Config, error) {
 
 	// Server
 	cfg.Server.Port = getEnv("PORT", defaultServerPort)
+	cfg.Server.Host = strings.TrimSpace(getEnv("AGYB_HOST", "127.0.0.1"))
+	if cfg.Server.Host == "" {
+		cfg.Server.Host = "127.0.0.1"
+	}
 
 	// General
 	cfg.LogLevel = getEnv("LOG_LEVEL", defaultLogLevel)
+	cfg.Gateway.APIKey = strings.TrimSpace(os.Getenv("AGY_BRIDGE_API_KEY"))
 
 	// Rate Limit
 	cfg.RateLimit.Enabled = getEnvBool("RATE_LIMIT_ENABLED", false)

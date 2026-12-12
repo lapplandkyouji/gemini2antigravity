@@ -3,6 +3,7 @@ package gemini
 import (
 	"context"
 
+	"gemini-web-to-api/internal/commons/configs"
 	"gemini-web-to-api/internal/server"
 
 	"github.com/gofiber/fiber/v3"
@@ -15,7 +16,7 @@ var Module = fx.Options(
 	fx.Invoke(RegisterRoutes),
 )
 
-func RegisterRoutes(lc fx.Lifecycle, app *fiber.App, c *GeminiController, guard server.Guard) {
+func RegisterRoutes(lc fx.Lifecycle, app *fiber.App, c *GeminiController, guard server.Guard, cfg *configs.Config) {
 	lc.Append(fx.Hook{
 		OnStop: func(context.Context) error {
 			c.Close()
@@ -27,5 +28,11 @@ func RegisterRoutes(lc fx.Lifecycle, app *fiber.App, c *GeminiController, guard 
 	geminiGroup := app.Group("/gemini")
 	geminiV1 := geminiGroup.Group("/v1beta", guard...)
 	c.Register(geminiV1)
-}
 
+	// Antigravity's genai wire protocol uses the bare Gemini REST paths.
+	gatewayGuard := make(server.Guard, 0, len(guard)+1)
+	gatewayGuard = append(gatewayGuard, guard...)
+	gatewayGuard = append(gatewayGuard, server.GatewayAuth(cfg))
+	rootV1 := app.Group("/v1beta", gatewayGuard...)
+	c.Register(rootV1)
+}

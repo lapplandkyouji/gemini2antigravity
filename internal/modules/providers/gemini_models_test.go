@@ -108,7 +108,7 @@ func TestParseGeminiModelsHandlesAlternateRPCFields(t *testing.T) {
 	if err != nil || len(models) != 1 {
 		t.Fatalf("models=%#v, error=%v", models, err)
 	}
-	if models[0].ID != "gemini-3-pro" || models[0].ModelNumber != 3 {
+	if models[0].ID != "gemini-3-pro-web" || models[0].ModelNumber != 3 {
 		t.Fatalf("did not read fallback fields: %#v", models[0])
 	}
 	var root any
@@ -170,8 +170,8 @@ func TestParseGeminiModelsReportsSkippedEntries(t *testing.T) {
 	pro := modelRPCEntry("pro-id", "Pro", "Gemini 3.1 Pro", "3")
 	fixture := modelRPCFixture(t, 1000, nil, nil, auto, pro, auto)
 	models, skipped, err := parseGeminiModelsReport([]byte(fixture))
-	if err != nil || len(models) != 1 || models[0].ID != "gemini-auto" {
-		t.Fatalf("models=%#v, err=%v; want only gemini-auto", models, err)
+	if err != nil || len(models) != 1 || models[0].ID != "gemini-auto-web" {
+		t.Fatalf("models=%#v, err=%v; want only gemini-auto-web", models, err)
 	}
 	if len(skipped) != 2 || !strings.HasPrefix(skipped[0], "invalid model number: ") ||
 		!strings.Contains(skipped[0], `"pro-id"`) || !strings.HasPrefix(skipped[1], "duplicate model ID: ") {
@@ -353,7 +353,7 @@ func TestFetchGeminiModelsUsesConfiguredAccountSlot(t *testing.T) {
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(fixture)), Header: make(http.Header)}, nil
 	})}
 	models, _, err := fetchGeminiModels(context.Background(), client, "token", "cookie=value", "", "", "en", "session", "2")
-	if err != nil || len(models) != 1 || models[0].ID != "gemini-3.8-flash" {
+	if err != nil || len(models) != 1 || models[0].ID != "gemini-3.8-flash-web" {
 		t.Fatalf("models=%#v, error=%v", models, err)
 	}
 }

@@ -175,9 +175,89 @@ Your Gemini Web To API is running at `http://localhost:4981` 🎉
 
 ---
 
+## 🧩 Antigravity App + CLI (gateway mode)
+
+`agyb` points the Antigravity App and CLI at this local gateway, replaces the
+native model picker with Web-backed models, and restores native sign-in and
+models when you uninstall. It edits only the shared config, backs it up first,
+and keeps the gateway on loopback by default. Windows is the primary target;
+the same commands work on macOS and Linux.
+
+### Build and run
+
+```powershell
+go build -o bin\agyb.exe ./cmd/agyb
+
+# Terminal 1: the gateway (real Gemini Web cookies required)
+$env:GEMINI_COOKIES = '__Secure-1PSID=...; __Secure-1PSIDTS=...'
+.\bin\agyb.exe serve
+
+# Terminal 2: pick an ID from GET /v1beta/models, then restart Antigravity
+# (omit --default-model to let the installer choose for this account)
+.\bin\agyb.exe install --default-model gemini-deeper-analysis-web --thinking-level high
+```
+
+The installer writes `~/.gemini/config/config.json` with:
+
+- `gateway`: `enabled`, loopback `url`, and `wireProtocol: "genai"`.
+- `models.list`: the live catalog, with Web model IDs ending in `-web`.
+- `userSettings.verboseConversationSteps: true`, which makes Antigravity show
+  the planner thought summaries as a collapsible **Thought for Ns** block.
+  (The same switch is under **Appearance → Chat → Conversation steps**.)
+  Thought blocks appear only when the Gemini Web account/model actually returns
+  a thought summary. Accounts whose picker lists only **Auto** may answer
+  without one; the gateway never invents reasoning that Gemini did not send.
+
+### Multiple Google accounts
+
+The Gemini cookie is shared by the browser session, but the account is selected
+by the slot in the URL. If the intended account is not the first one, set
+`GEMINI_AUTH_USER` to that number (`/u/3/app` → `3`) and copy the cookie from the
+same tab. A slot whose model registry lists only **Auto** has no separate
+reasoning model; check another slot until `otAQ7b` lists a thinking model such
+as **Deeper analysis**. The live catalog is authoritative, so use the IDs that
+`GET /v1beta/models` returns for the chosen slot.
+
+Quit the App and CLI before installing. `install` refuses to write while they
+are running unless you pass `--force`; `--dry-run` prints the merged config
+without touching anything.
+
+### Model IDs
+
+Antigravity reserves native-looking IDs such as `gemini-3-flash` for its own
+catalog, and a gateway using one can fail during checkpoint-model resolution.
+The gateway therefore publishes every live model with a `-web` suffix, for
+example `gemini-3-flash-web`, `gemini-auto-web` or
+`gemini-deeper-analysis-web`, and advertises the registry's display names.
+The plain names remain request aliases, so direct `/v1beta` and `/openai` calls
+and CLI `--model` flags are unaffected. `install --default-model` accepts either
+form and maps it to the Web-suffixed ID.
+
+### Restore native Antigravity
+
+```powershell
+# Quit Antigravity and the CLI first
+.\bin\agyb.exe uninstall
+```
+
+`uninstall` removes only `gateway` and `models`; plugins, sidecars and
+userSettings are preserved. It also puts back the previous Conversation steps
+preference if it is still the verbose value the installer set, then forgets the
+restore record. Restart the App to return to Google sign-in and the native
+model list.
+
+> Free-tier accounts still obey Gemini Web quotas. Keep the installer's
+> conservative defaults: one request at a time, a 128k context and a 65k output
+> cap, and a low-cost model unless you need deeper analysis. Lower
+> `GEMINI_MAX_CONCURRENT` and raise the pacing gaps if Gemini starts blocking
+> requests.
+
+---
+
 ## ✨ Features
 
 - 🌉 **Universal AI Bridge**: One server, three protocols (OpenAI, Claude, Gemini)
+- 🧩 **Antigravity App + CLI**: gateway-mode installer with Web-suffixed model IDs, automatic config backup, verbose thought summaries when the Gemini Web model returns them, and a clean uninstall that restores native models
 - 🔌 **Drop-in Replacement**: Works with existing OpenAI / Claude / Gemini SDKs
 - 🔄 **Smart Session Management**: Auto-rotates cookies to keep sessions alive
 - ⚡ **High Performance**: Built with Go and Fiber for speed

@@ -31,6 +31,10 @@ config.yml
 # cookies
 .cookies/
 
+# local debug artifacts and config backups from `agyb`
+.debug/
+.backup/
+
 # env file
 .env
 

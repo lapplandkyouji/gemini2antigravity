@@ -110,6 +110,7 @@ type Content struct {
 type Part struct {
 	Text             string            `json:"text,omitempty"`
 	Thought          bool              `json:"thought,omitempty"`
+	ThoughtSignature string            `json:"thoughtSignature,omitempty"`
 	InlineData       *InlineData       `json:"inlineData,omitempty"`
 	FileData         *FileData         `json:"fileData,omitempty"`
 	FunctionCall     *FunctionCall     `json:"functionCall,omitempty"`
@@ -120,6 +121,8 @@ func (p *Part) UnmarshalJSON(data []byte) error {
 	var raw struct {
 		Text                  string            `json:"text"`
 		Thought               bool              `json:"thought"`
+		ThoughtSignatureCamel string            `json:"thoughtSignature"`
+		ThoughtSignatureSnake string            `json:"thought_signature"`
 		InlineDataSnake       *InlineData       `json:"inline_data"`
 		InlineDataCamel       *InlineData       `json:"inlineData"`
 		FileDataSnake         *FileData         `json:"file_data"`
@@ -134,6 +137,10 @@ func (p *Part) UnmarshalJSON(data []byte) error {
 	}
 	p.Text = raw.Text
 	p.Thought = raw.Thought
+	p.ThoughtSignature = raw.ThoughtSignatureCamel
+	if p.ThoughtSignature == "" {
+		p.ThoughtSignature = raw.ThoughtSignatureSnake
+	}
 	p.InlineData = raw.InlineDataSnake
 	if p.InlineData == nil {
 		p.InlineData = raw.InlineDataCamel
@@ -331,6 +338,7 @@ type Candidate struct {
 type UsageMetadata struct {
 	PromptTokenCount     int32 `json:"promptTokenCount"`
 	CandidatesTokenCount int32 `json:"candidatesTokenCount"`
+	ThoughtsTokenCount   int32 `json:"thoughtsTokenCount,omitempty"`
 	TotalTokenCount      int32 `json:"totalTokenCount"`
 }
 

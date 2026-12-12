@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"gemini-web-to-api/internal/commons/configs"
@@ -29,6 +30,7 @@ func NewGeminiWebToAPI(log *zap.Logger, cfg *configs.Config) *fiber.App {
 	}))
 
 	app.Use(recover.New())
+	app.Use(DebugRequestLogger(log))
 
 	if cfg.RateLimit.Enabled {
 		app.Use(limiter.New(limiter.Config{
@@ -87,6 +89,12 @@ func Register404Handler(app *fiber.App) {
 	app.All("*", func(c fiber.Ctx) error {
 		method := c.Method()
 		path := c.Path()
+		// Antigravity posts telemetry and token-count probes under /v1beta
+		// that are not model inference routes. The gateway contract expects a
+		// successful empty object instead of a 404 so the client stays quiet.
+		if method == fiber.MethodPost && strings.HasPrefix(path, "/v1beta/") {
+			return c.Status(fiber.StatusOK).JSON(fiber.Map{})
+		}
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
 			"status":  fiber.StatusNotFound,
 			"error":   "Not Found",
@@ -98,7 +106,7 @@ func Register404Handler(app *fiber.App) {
 // RegisterFiberLifecycle registers the Fiber app lifecycle hooks
 func RegisterFiberLifecycle(lc fx.Lifecycle, app *fiber.App, cfg *configs.Config, log *zap.Logger) {
 	port := cfg.Server.Port
-	address := fmt.Sprintf(":%s", port)
+	address := fmt.Sprintf("%s:%s", cfg.Server.Host, port)
 
 	lc.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {

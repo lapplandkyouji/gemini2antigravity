@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,30 @@ import (
 	"github.com/imroc/req/v3"
 	"go.uber.org/zap"
 )
+
+func TestSignedOutPageDetectsGoogleSignIn(t *testing.T) {
+	accountsURL, _ := url.Parse("https://accounts.google.com/v3/signin/identifier?hl=en")
+	accountsSubURL, _ := url.Parse("https://login.accounts.google.com/")
+	geminiURL, _ := url.Parse("https://gemini.google.com/app")
+	for _, tc := range []struct {
+		name  string
+		final *url.URL
+		body  string
+		want  bool
+	}{
+		{"redirect to accounts", accountsURL, "", true},
+		{"redirect to accounts subdomain", accountsSubURL, "", true},
+		{"sign-in title in body", geminiURL, "<title>Sign in - Google Accounts</title>", true},
+		{"signed-in gemini page", geminiURL, "<title>Gemini</title>", false},
+		{"nil url", nil, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := signedOutPage(tc.final, tc.body); got != tc.want {
+				t.Fatalf("signedOutPage(%v, %q)=%v, want %v", tc.final, tc.body, got, tc.want)
+			}
+		})
+	}
+}
 
 func TestRefreshSessionHealthKeepsHealthyWhenRotationIsRejected(t *testing.T) {
 	rotationErr := errors.New("rotation failed with status 401")

@@ -310,3 +310,39 @@ func TestStripCitationArtifacts(t *testing.T) {
 		})
 	}
 }
+
+func TestStripCodeFence(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "Fenced JSON only",
+			input: "```json\n{\"status\":\"text\",\"content\":\"hi\"}\n```",
+			want:  "{\"status\":\"text\",\"content\":\"hi\"}",
+		},
+		{
+			name:  "Unlabelled fence only",
+			input: "```\n{\"status\":\"text\",\"content\":\"hi\"}\n```\n",
+			want:  "{\"status\":\"text\",\"content\":\"hi\"}",
+		},
+		{
+			name:  "Draft block followed by bridge JSON stays intact",
+			input: "```python\nprint(f\"ball={total:.2f}\")\n```\n\n```text\nball=0.05\n```\n\n{\"status\":\"text\",\"content\":\"$0.05\"}",
+			want:  "```python\nprint(f\"ball={total:.2f}\")\n```\n\n```text\nball=0.05\n```\n\n{\"status\":\"text\",\"content\":\"$0.05\"}",
+		},
+		{
+			name:  "Plain prose",
+			input: "The ball costs $0.05.",
+			want:  "The ball costs $0.05.",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := StripCodeFence(tt.input); got != tt.want {
+				t.Errorf("StripCodeFence() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

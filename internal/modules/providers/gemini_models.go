@@ -39,6 +39,13 @@ const (
 	// Accounts on that picker list no separate Pro, Flash or Thinking models;
 	// Gemini routes between them and only the thinking level is selectable.
 	geminiAutoModelID = "gemini-auto"
+	// geminiWebModelSuffix separates Web-backed models from Antigravity's
+	// built-in catalog. When a gateway advertises a native-looking ID such as
+	// "gemini-3-flash", the hub resolves it to internal checkpoint model keys
+	// (MODEL_PLACEHOLDER_*) that do not exist behind a gateway and aborts the
+	// turn during executor construction. The plain name remains an alias, so
+	// direct /v1beta requests and CLI --model flags keep working.
+	geminiWebModelSuffix = "-web"
 )
 
 // geminiModel keeps the public name together with the selection data returned
@@ -338,6 +345,10 @@ func geminiModelNames(modelID, category, display string) (string, []string) {
 	if nameSource == "" {
 		name = prefix(strings.ToLower(modelID))
 	}
+	// Keep the native-looking name as an alias for explicit requests, but
+	// publish the Web-suffixed name as canonical. See geminiWebModelSuffix.
+	add(name)
+	name += geminiWebModelSuffix
 	add(name)
 	result := make([]string, 0, len(aliases))
 	for alias := range aliases {
@@ -389,7 +400,8 @@ func resolveGeminiModel(requested string, models []geminiModel) (geminiModel, er
 	hasAuto := false
 	for _, model := range models {
 		available = append(available, model.ID)
-		hasAuto = hasAuto || strings.EqualFold(model.ID, geminiAutoModelID)
+		hasAuto = hasAuto || strings.EqualFold(model.ID, geminiAutoModelID) ||
+			strings.EqualFold(model.ID, geminiAutoModelID+geminiWebModelSuffix)
 	}
 	if len(matches) > 1 {
 		return geminiModel{}, &ModelSelectionError{Message: fmt.Sprintf("ambiguous Gemini model %q; available models: %s", requested, strings.Join(available, ", "))}
