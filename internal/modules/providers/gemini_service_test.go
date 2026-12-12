@@ -201,6 +201,7 @@ func TestParseResponseExtractsUsageMetadata(t *testing.T) {
 			"usageMetadata": map[string]interface{}{
 				"promptTokenCount":     11.0,
 				"candidatesTokenCount": 7.0,
+				"thoughtsTokenCount":   5.0,
 				"totalTokenCount":      18.0,
 			},
 		},
@@ -214,8 +215,8 @@ func TestParseResponseExtractsUsageMetadata(t *testing.T) {
 	if resp.Usage == nil {
 		t.Fatal("expected usage metadata, got nil")
 	}
-	if resp.Usage.PromptTokens != 11 || resp.Usage.CompletionTokens != 7 || resp.Usage.TotalTokens != 18 {
-		t.Fatalf("usage = %+v, want 11/7/18", resp.Usage)
+	if resp.Usage.PromptTokens != 11 || resp.Usage.CompletionTokens != 7 || resp.Usage.ThoughtTokens != 5 || resp.Usage.TotalTokens != 18 {
+		t.Fatalf("usage = %+v, want 11/7/5/18", resp.Usage)
 	}
 }
 

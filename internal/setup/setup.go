@@ -18,6 +18,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"gemini-web-to-api/internal/modules/providers"
 )
 
 const (
@@ -182,7 +184,7 @@ func Install(opts InstallOptions) error {
 				return fmt.Errorf("could not fetch models from %s: %w; start `agyb serve` first, pass --models-url, or use --gateway-only", opts.ModelsURL, fetchErr)
 			}
 			for _, m := range found {
-				models.List = append(models.List, toConfigModel(m, opts))
+				models.List = append(models.List, toConfigModels(m, opts)...)
 			}
 			modelIDs = modelIDsFromModels(models.List)
 		} else {
@@ -191,13 +193,14 @@ func Install(opts InstallOptions) error {
 				if id == "" {
 					continue
 				}
-				models.List = append(models.List, toConfigModel(modelInfo{ID: id, DisplayName: id}, opts))
+				models.List = append(models.List, toConfigModels(modelInfo{ID: id, DisplayName: id}, opts)...)
 			}
 		}
+		models.List = dedupeModels(models.List)
 		if len(models.List) == 0 {
 			return errors.New("no models found; use --gateway-only to install without a model list")
 		}
-		models.DefaultModelID = chooseDefaultModel(models.List, opts.DefaultModel)
+		models.DefaultModelID = chooseDefaultModel(models.List, opts.DefaultModel, opts.ThinkingLevel)
 	}
 
 	raw["gateway"] = Gateway{
@@ -525,6 +528,29 @@ func httpGet(ctx context.Context, url, apiKey string) (*http.Response, error) {
 	return client.Do(req)
 }
 
+// ConfiguredGatewayURL returns the gateway URL from the shared config, falling
+// back to the default loopback endpoint. The usage command uses it so a custom
+// port in the config does not require repeating --url.
+func ConfiguredGatewayURL(configPath string) string {
+	if configPath == "" {
+		path, err := ConfigPath()
+		if err != nil {
+			return normalizeURL("", DefaultPort)
+		}
+		configPath = path
+	}
+	raw, err := readObject(configPath)
+	if err != nil {
+		return normalizeURL("", DefaultPort)
+	}
+	if gatewayRaw, ok := raw["gateway"].(map[string]any); ok {
+		if value, ok := gatewayRaw["url"].(string); ok && strings.TrimSpace(value) != "" {
+			return normalizeURL(value, DefaultPort)
+		}
+	}
+	return normalizeURL("", DefaultPort)
+}
+
 func toConfigModel(m modelInfo, opts InstallOptions) Model {
 	name := strings.TrimSpace(m.DisplayName)
 	if name == "" {
@@ -544,6 +570,36 @@ func toConfigModel(m modelInfo, opts InstallOptions) Model {
 	}
 }
 
+// toConfigModels turns one Web model into the Low/Medium/High picker variants.
+// Antigravity has no separate thinking-effort control, so each variant carries
+// the level in its ID and display name and the gateway applies it per request.
+func toConfigModels(m modelInfo, opts InstallOptions) []Model {
+	base := toConfigModel(m, opts)
+	variants := make([]Model, 0, len(providers.ThinkingEffortLevels()))
+	for _, level := range providers.ThinkingEffortLevels() {
+		variant := base
+		variant.ModelID = providers.ThinkingEffortModelID(m.ID, level)
+		variant.DisplayName = fmt.Sprintf("%s · %s", base.DisplayName, strings.ToUpper(level[:1])+level[1:])
+		variant.ThinkingLevel = level
+		variants = append(variants, variant)
+	}
+	return variants
+}
+
+func dedupeModels(models []Model) []Model {
+	seen := make(map[string]bool, len(models))
+	out := models[:0]
+	for _, model := range models {
+		key := strings.ToLower(strings.TrimSpace(model.ModelID))
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, model)
+	}
+	return out
+}
+
 func modelIDsFromModels(models []Model) []string {
 	ids := make([]string, 0, len(models))
 	for _, m := range models {
@@ -552,25 +608,49 @@ func modelIDsFromModels(models []Model) []string {
 	return ids
 }
 
-func chooseDefaultModel(models []Model, requested string) string {
-	requested = strings.TrimSpace(requested)
-	if requested != "" {
-		// Accept the native name the user typed even though the gateway now
-		// publishes Web-suffixed IDs, and accept an explicit suffixed ID.
-		wanted := []string{requested, requested + "-web"}
-		if trimmed, ok := strings.CutSuffix(strings.ToLower(requested), "-web"); ok {
-			wanted = append(wanted, trimmed)
+// modelBaseName strips both the Web suffix and an effort suffix, so a requested
+// name can be matched against any of its picker variants.
+func modelBaseName(modelID string) string {
+	base, _, variant := providers.SplitThinkingEffort(modelID)
+	if !variant {
+		base = modelID
+	}
+	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(base), "-web"))
+}
+
+// chooseDefaultModel selects the variant for the requested model at the
+// requested effort. It accepts a base Web ID, a legacy native name, or an exact
+// effort variant, and falls back to Flash and then the first model.
+func chooseDefaultModel(models []Model, requested, effort string) string {
+	effort = strings.ToLower(strings.TrimSpace(effort))
+	if effort == "" {
+		effort = DefaultThinkingLevel
+	}
+	if requested = strings.TrimSpace(requested); requested != "" {
+		if base, variantEffort, ok := providers.SplitThinkingEffort(requested); ok {
+			requested = base
+			effort = variantEffort
 		}
+		wantedBase := strings.ToLower(strings.TrimSuffix(requested, "-web"))
 		for _, m := range models {
-			for _, candidate := range wanted {
-				if strings.EqualFold(m.ModelID, candidate) {
-					return m.ModelID
-				}
+			if strings.EqualFold(m.ModelID, requested) {
+				return m.ModelID
+			}
+			if modelBaseName(m.ModelID) != wantedBase {
+				continue
+			}
+			if _, _, variant := providers.SplitThinkingEffort(m.ModelID); !variant || m.ThinkingLevel == effort {
+				return m.ModelID
 			}
 		}
 	}
 	for _, m := range models {
-		if strings.Contains(strings.ToLower(m.ModelID), "flash") {
+		if strings.Contains(strings.ToLower(modelBaseName(m.ModelID)), "flash") && m.ThinkingLevel == effort {
+			return m.ModelID
+		}
+	}
+	for _, m := range models {
+		if m.ThinkingLevel == effort {
 			return m.ModelID
 		}
 	}

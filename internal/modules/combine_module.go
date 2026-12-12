@@ -6,6 +6,7 @@ import (
 	"gemini-web-to-api/internal/modules/gemini"
 	"gemini-web-to-api/internal/modules/openai"
 	"gemini-web-to-api/internal/modules/providers"
+	"gemini-web-to-api/internal/usage"
 	"go.uber.org/fx"
 )
 
@@ -15,4 +16,5 @@ var Module = fx.Options(
 	openai.Module,
 	providers.Module,
 	admin.Module,
+	usage.Module,
 )

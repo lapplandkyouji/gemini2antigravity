@@ -200,13 +200,51 @@ $env:GEMINI_COOKIES = '__Secure-1PSID=...; __Secure-1PSIDTS=...'
 The installer writes `~/.gemini/config/config.json` with:
 
 - `gateway`: `enabled`, loopback `url`, and `wireProtocol: "genai"`.
-- `models.list`: the live catalog, with Web model IDs ending in `-web`.
+- `models.list`: the live catalog, with Web model IDs ending in `-web` and three
+  thinking-effort variants per model (Low, Medium, High).
 - `userSettings.verboseConversationSteps: true`, which makes Antigravity show
   the planner thought summaries as a collapsible **Thought for Ns** block.
   (The same switch is under **Appearance → Chat → Conversation steps**.)
   Thought blocks appear only when the Gemini Web account/model actually returns
   a thought summary. Accounts whose picker lists only **Auto** may answer
   without one; the gateway never invents reasoning that Gemini did not send.
+
+### Thinking effort
+
+Antigravity has no separate effort control and always sends its own
+`thinkingBudget: 4096`. To make effort selectable inside the App, the installer
+turns each Web model into three picker variants:
+
+```text
+Deeper analysis (Web) · Low     gemini-deeper-analysis-effort-low-web
+Deeper analysis (Web) · Medium  gemini-deeper-analysis-effort-medium-web
+Deeper analysis (Web) · High    gemini-deeper-analysis-effort-high-web
+```
+
+Pick the level in the normal model picker; the gateway parses the suffix and
+overrides the request budget, so the choice applies per conversation. The base
+ID (`gemini-deeper-analysis-web`) still works and follows the request budget.
+`install --thinking-level low|medium|high` only chooses which variant is the
+initial default; it does not lock the other levels.
+
+### Usage viewer
+
+The gateway records metadata-only usage for every upstream attempt, including
+tool-bridge retries. No prompts, replies, cookies or account identifiers are
+stored.
+
+```powershell
+.\bin\agyb.exe usage              # totals, by model, by day, recent attempts
+.\bin\agyb.exe usage --json       # raw summary for scripts
+.\bin\agyb.exe usage --open       # open the dashboard in a browser
+```
+
+The dashboard is also at `http://127.0.0.1:4981/usage`, with JSON at
+`/usage.json`. It shows all-time and today's requests, errors, prompt,
+completion, thought and total tokens, plus per-model and per-day tables. The
+JSONL file is `~/.gemini/agyb/usage.jsonl`; set `AGY_USAGE_PATH` to move it.
+`agyb usage` reads the gateway when it is running and falls back to the local
+file when it is not.
 
 ### Multiple Google accounts
 
@@ -231,7 +269,8 @@ example `gemini-3-flash-web`, `gemini-auto-web` or
 `gemini-deeper-analysis-web`, and advertises the registry's display names.
 The plain names remain request aliases, so direct `/v1beta` and `/openai` calls
 and CLI `--model` flags are unaffected. `install --default-model` accepts either
-form and maps it to the Web-suffixed ID.
+form and maps it to the Web-suffixed ID. Effort variants keep the `-web` suffix
+at the very end so the hub still treats them as custom models.
 
 ### Restore native Antigravity
 
@@ -257,7 +296,8 @@ model list.
 ## ✨ Features
 
 - 🌉 **Universal AI Bridge**: One server, three protocols (OpenAI, Claude, Gemini)
-- 🧩 **Antigravity App + CLI**: gateway-mode installer with Web-suffixed model IDs, automatic config backup, verbose thought summaries when the Gemini Web model returns them, and a clean uninstall that restores native models
+- 🧩 **Antigravity App + CLI**: gateway-mode installer with Web-suffixed model IDs, Low/Medium/High effort variants in the model picker, automatic config backup, verbose thought summaries when the Gemini Web model returns them, and a clean uninstall that restores native models
+- 📊 **Local Usage Viewer**: `/usage` dashboard and `agyb usage` show request, error, prompt, completion, thought and total-token counts per model and per day without storing prompts or account data
 - 🔌 **Drop-in Replacement**: Works with existing OpenAI / Claude / Gemini SDKs
 - 🔄 **Smart Session Management**: Auto-rotates cookies to keep sessions alive
 - ⚡ **High Performance**: Built with Go and Fiber for speed
@@ -284,8 +324,10 @@ Gemini Web's wire format usually carries no token counts, so the chat endpoints
 report **estimates**: `usage` on OpenAI and Claude, `usageMetadata` on Gemini.
 They come from a rune-based, per-script heuristic and are meant for context
 tracking and relative load monitoring — they are **not billing-grade**. Output
-counts include reasoning text. When a response does carry `usageMetadata`, its
-counts are used instead, and any count it leaves out falls back to the estimate.
+counts include reasoning text. When a response carries `usageMetadata`, its
+prompt, candidate and `thoughtsTokenCount` values are used instead, and any
+count it leaves out falls back to the estimate. The local `/usage` dashboard and
+`agyb usage` record the same per-attempt metadata for the gateway itself.
 
 - **OpenAI**: streams end with a usage chunk when the request sets `stream_options: {"include_usage": true}`.
 - **Claude**: streams carry usage in `message_start` and `message_delta`; `/messages/count_tokens` uses the same estimate as `usage.input_tokens`.
@@ -316,6 +358,7 @@ Image, video and music generation report no token counts.
 | `GEMINI_MIN_GAP_MS`       | ❌ No    | `0`     | Lower bound of the random pause before each upstream call          |
 | `GEMINI_MAX_GAP_MS`       | ❌ No    | `0`     | Upper bound of the random pause before each upstream call; `0` disables the pacing |
 | `GEMINI_DEBUG_STREAM`     | ❌ No    | —       | Set to `1` to log every StreamGenerate chunk (for capturing new Gemini Web failure shapes) |
+| `AGY_USAGE_PATH`          | ❌ No    | `~/.gemini/agyb/usage.jsonl` | Where `agyb` appends metadata-only usage entries |
 | `PORT`                    | ❌ No    | `4981`  | Server port                                                      |
 | `RATE_LIMIT_ENABLED`      | ❌ No    | `false` | Enable or disable rate limiting                                  |
 | `RATE_LIMIT_WINDOW_MS`    | ❌ No    | `60000` | Rate limit time window in milliseconds                           |

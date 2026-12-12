@@ -52,6 +52,31 @@ func TestGenerateContentSendsThinkingLevel(t *testing.T) {
 	}
 }
 
+func TestGenerateContentVariantOverridesThinkingLevel(t *testing.T) {
+	model := generationTestModels()[0]
+	// The live catalog publishes -web IDs; use one here so the variant's base
+	// resolves exactly as it does behind the gateway.
+	model.ID += geminiWebModelSuffix
+	variant := ThinkingEffortModelID(model.ID, "high")
+	client := &Client{at: "test-token", cachedModels: []geminiModel{model}, log: zap.NewNop()}
+	stubGenerationTransport(t, func(r *http.Request, inner []interface{}) {
+		var header []interface{}
+		if err := json.Unmarshal([]byte(r.Header.Get(geminiModelHeaderKey)), &header); err != nil {
+			t.Fatal(err)
+		}
+		// WithThinkingLevel("low") must lose to the variant's high effort.
+		if header[15] != float64(2) || inner[80] != float64(2) {
+			t.Fatalf("effort variant did not override the request level: header=%v body=%v", header[15], inner[80])
+		}
+		if header[4] != model.ModelID || inner[79] != float64(model.ModelNumber) {
+			t.Fatal("effort variant did not resolve to the base model")
+		}
+	})
+	if _, err := client.GenerateContent(context.Background(), "Hello", WithModel(variant), WithThinkingLevel("low")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestGenerateContentRejectsUnsupportedThinkingLevelBeforeSending(t *testing.T) {
 	stubGenerationTransport(t, func(*http.Request, []interface{}) { t.Fatal("invalid level reached Google") })
 	client := &Client{at: "test-token", cachedModels: generationTestModels(), log: zap.NewNop()}

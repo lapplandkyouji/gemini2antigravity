@@ -46,7 +46,60 @@ const (
 	// turn during executor construction. The plain name remains an alias, so
 	// direct /v1beta requests and CLI --model flags keep working.
 	geminiWebModelSuffix = "-web"
+	// geminiEffortMarker builds the picker variants that expose thinking
+	// effort. Antigravity has no per-model effort control and sends no
+	// thinkingLevel, so the effort has to live in the model ID instead:
+	// <base>-effort-<low|medium|high>-web. The suffix stays at the very end so
+	// the hub still treats the model as a custom gateway model.
+	geminiEffortMarker = "-effort-"
 )
+
+// ThinkingEffortLevels lists the effort variants offered for each Web model.
+func ThinkingEffortLevels() []string {
+	return []string{"low", "medium", "high"}
+}
+
+// ThinkingEffortModelID returns the picker variant ID for one effort level.
+// The result always ends in -web, and an existing effort marker is replaced so
+// the function is idempotent.
+func ThinkingEffortModelID(modelID, level string) string {
+	base := strings.TrimSpace(modelID)
+	level = strings.ToLower(strings.TrimSpace(level))
+	if base == "" {
+		return ""
+	}
+	if strings.HasSuffix(strings.ToLower(base), geminiWebModelSuffix) {
+		base = base[:len(base)-len(geminiWebModelSuffix)]
+	}
+	if idx := strings.LastIndex(strings.ToLower(base), geminiEffortMarker); idx >= 0 {
+		base = base[:idx]
+	}
+	return base + geminiEffortMarker + level + geminiWebModelSuffix
+}
+
+// SplitThinkingEffort separates a picker variant such as
+// gemini-deeper-analysis-effort-high-web into its base model and level. It
+// reports false for every ordinary model ID, so callers can leave normal
+// requests untouched.
+func SplitThinkingEffort(model string) (base, level string, ok bool) {
+	trimmed := strings.TrimSpace(model)
+	lower := strings.ToLower(trimmed)
+	if !strings.HasSuffix(lower, geminiWebModelSuffix) {
+		return trimmed, "", false
+	}
+	body := trimmed[:len(trimmed)-len(geminiWebModelSuffix)]
+	index := strings.LastIndex(strings.ToLower(body), geminiEffortMarker)
+	if index <= 0 {
+		return trimmed, "", false
+	}
+	level = strings.ToLower(strings.TrimSpace(body[index+len(geminiEffortMarker):]))
+	switch level {
+	case "low", "medium", "high":
+	default:
+		return trimmed, "", false
+	}
+	return body[:index] + geminiWebModelSuffix, level, true
+}
 
 // geminiModel keeps the public name together with the selection data returned
 // for this account by GetUserStatus. Public names alone cannot select a model.

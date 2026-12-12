@@ -618,6 +618,7 @@ func (c *Client) GenerateContent(ctx context.Context, prompt string, options ...
 func (c *Client) ResolveModel(requested string) (ModelInfo, error) {
 	base, canvas := splitCanvasModel(requested)
 	base, music := splitMusicModel(base)
+	base, _, _ = SplitThinkingEffort(base)
 	c.mu.RLock()
 	model, err := resolveGeminiModel(base, c.cachedModels)
 	c.mu.RUnlock()
@@ -654,6 +655,14 @@ func (c *Client) generateContentWithSink(ctx context.Context, prompt string, met
 		ctx, cancel = context.WithCancel(ctx)
 		sink.cancel = cancel
 		defer cancel()
+	}
+	// A picker variant carries its effort in the model ID because Antigravity
+	// has no separate effort field. Resolve it here, after every caller's
+	// options are applied, so the variant wins over any request-level level and
+	// all protocols (genai, OpenAI, Claude) share the same behavior.
+	if base, effort, ok := SplitThinkingEffort(config.Model); ok {
+		config.Model = base
+		config.ThinkingLevel = effort
 	}
 	thinkingLevel, err := ParseThinkingLevel(config.ThinkingLevel)
 	if err != nil {
@@ -695,7 +704,7 @@ func (c *Client) generateContentWithSink(ctx context.Context, prompt string, met
 	c.log.Debug("Selected Gemini model", zap.String("requested", config.Model),
 		zap.String("model", selectedModel.ID), zap.String("model_id", selectedModel.ModelID),
 		zap.Int("capacity", selectedModel.Capacity), zap.Int("capacity_field", selectedModel.CapacityField),
-		zap.Int("model_number", selectedModel.ModelNumber))
+		zap.Int("model_number", selectedModel.ModelNumber), zap.Int("thinking_level", thinkingLevel))
 
 	uploadedFiles, err := c.uploadRequestFiles(ctx, config, cookieHdr)
 	if err != nil {
@@ -1552,6 +1561,7 @@ func (c *Client) parseResponse(text string) (*Response, error) {
 			usage = &UsageMetadata{
 				PromptTokens:     usageCount(finalUsage, "promptTokenCount"),
 				CompletionTokens: usageCount(finalUsage, "candidatesTokenCount"),
+				ThoughtTokens:    usageCount(finalUsage, "thoughtsTokenCount"),
 				TotalTokens:      usageCount(finalUsage, "totalTokenCount"),
 			}
 		}

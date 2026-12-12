@@ -5,6 +5,7 @@ import (
 
 	"gemini-web-to-api/internal/commons/configs"
 	"gemini-web-to-api/internal/server"
+	"gemini-web-to-api/internal/usage"
 
 	"github.com/gofiber/fiber/v3"
 	"go.uber.org/fx"
@@ -14,6 +15,9 @@ var Module = fx.Options(
 	fx.Provide(NewGeminiService),
 	fx.Provide(NewGeminiController),
 	fx.Invoke(RegisterRoutes),
+	fx.Invoke(func(service *GeminiService, store *usage.Store) {
+		service.SetUsageRecorder(store)
+	}),
 )
 
 func RegisterRoutes(lc fx.Lifecycle, app *fiber.App, c *GeminiController, guard server.Guard, cfg *configs.Config) {

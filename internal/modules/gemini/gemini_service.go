@@ -12,6 +12,7 @@ import (
 	"gemini-web-to-api/internal/commons/utils"
 	"gemini-web-to-api/internal/modules/gemini/dto"
 	"gemini-web-to-api/internal/modules/providers"
+	"gemini-web-to-api/internal/usage"
 
 	"go.uber.org/zap"
 )
@@ -19,6 +20,10 @@ import (
 type GeminiService struct {
 	client *providers.Client
 	log    *zap.Logger
+	// usage records one metadata-only entry per upstream attempt, including the
+	// extra attempts the tool bridge makes. It is optional so tests can build a
+	// service without a store.
+	usage usage.Recorder
 	// generate sends a prompt to Gemini; tests replace it.
 	generate func(ctx context.Context, prompt string, options ...providers.GenerateOption) (*providers.Response, error)
 	// generateStream is the incremental path used by streamGenerateContent.
@@ -26,12 +31,24 @@ type GeminiService struct {
 }
 
 func NewGeminiService(client *providers.Client, log *zap.Logger) *GeminiService {
-	return &GeminiService{
+	service := &GeminiService{
 		client:         client,
 		log:            log,
 		generate:       client.GenerateContent,
 		generateStream: client.GenerateContentStream,
 	}
+	// Wrap the real provider calls so usage recording covers every attempt,
+	// including tool-bridge retries. Tests that replace generate/generateStream
+	// bypass the wrappers deliberately.
+	service.generate = service.generateWithUsage
+	service.generateStream = service.generateStreamWithUsage
+	return service
+}
+
+// SetUsageRecorder enables usage recording. The fx module calls it after the
+// store is constructed; a nil recorder leaves recording disabled.
+func (s *GeminiService) SetUsageRecorder(recorder usage.Recorder) {
+	s.usage = recorder
 }
 
 func (s *GeminiService) ListModels() []providers.ModelInfo {
@@ -112,8 +129,6 @@ func (s *GeminiService) GenerateContent(ctx context.Context, modelID string, req
 		}
 	}
 
-	tokens := response.CountTokens(prompt)
-
 	return &dto.GeminiGenerateResponse{
 		Candidates: []dto.Candidate{
 			{
@@ -125,12 +140,7 @@ func (s *GeminiService) GenerateContent(ctx context.Context, modelID string, req
 				FinishReason: finishReason,
 			},
 		},
-		UsageMetadata: &dto.UsageMetadata{
-			PromptTokenCount:     int32(tokens.PromptTokens),
-			CandidatesTokenCount: int32(tokens.CompletionTokens),
-			ThoughtsTokenCount:   int32(utils.EstimateTokens(response.ReasoningText)),
-			TotalTokenCount:      int32(tokens.TotalTokens),
-		},
+		UsageMetadata: responseUsage(response, prompt),
 	}, nil
 }
 
@@ -364,11 +374,18 @@ func (s *GeminiService) GenerateContentStream(ctx context.Context, modelID strin
 }
 
 // generationOptions applies the request's model, thinking level and uploaded
-// files to the provider call. Antigravity's xhigh/max levels are clamped onto
-// Gemini Web's highest available level.
+// files to the provider call. A picker variant such as
+// gemini-deeper-analysis-effort-high-web overrides the request's budget, since
+// Antigravity has no separate effort field and always sends its own 4096 budget.
+// Antigravity's xhigh/max levels are clamped onto Gemini Web's highest level.
 func generationOptions(modelID string, req dto.GeminiGenerateRequest, inputFiles []providers.InputFile) []providers.GenerateOption {
+	level := thinkingLevelForRequest(req)
+	if base, effort, ok := providers.SplitThinkingEffort(modelID); ok {
+		modelID = base
+		level = effort
+	}
 	opts := []providers.GenerateOption{providers.WithModel(modelID)}
-	if level := thinkingLevelForRequest(req); level != "" {
+	if level != "" {
 		opts = append(opts, providers.WithThinkingLevel(level))
 	}
 	if len(inputFiles) > 0 {
@@ -407,6 +424,9 @@ func responseUsage(response *providers.Response, prompt string) *dto.UsageMetada
 		thoughts = int32(utils.EstimateTokens(response.ReasoningText))
 	}
 	if response != nil && response.Usage != nil {
+		if response.Usage.ThoughtTokens > 0 {
+			thoughts = int32(response.Usage.ThoughtTokens)
+		}
 		return &dto.UsageMetadata{
 			PromptTokenCount:     int32(response.Usage.PromptTokens),
 			CandidatesTokenCount: int32(response.Usage.CompletionTokens),
@@ -420,6 +440,70 @@ func responseUsage(response *providers.Response, prompt string) *dto.UsageMetada
 		CandidatesTokenCount: int32(tokens.CompletionTokens),
 		ThoughtsTokenCount:   thoughts,
 		TotalTokenCount:      int32(tokens.TotalTokens),
+	}
+}
+
+// generateWithUsage records a normal upstream attempt and then returns the
+// provider response unchanged. Recording is best-effort: a full disk must not
+// fail a chat turn.
+func (s *GeminiService) generateWithUsage(ctx context.Context, prompt string, options ...providers.GenerateOption) (*providers.Response, error) {
+	started := time.Now()
+	response, err := s.client.GenerateContent(ctx, prompt, options...)
+	s.recordUsage(started, false, prompt, response, err, options)
+	return response, err
+}
+
+func (s *GeminiService) generateStreamWithUsage(ctx context.Context, prompt string, onEvent func(providers.StreamEvent) error, options ...providers.GenerateOption) (*providers.Response, error) {
+	started := time.Now()
+	response, err := s.client.GenerateContentStream(ctx, prompt, onEvent, options...)
+	s.recordUsage(started, true, prompt, response, err, options)
+	return response, err
+}
+
+func (s *GeminiService) recordUsage(started time.Time, stream bool, prompt string, response *providers.Response, err error, options []providers.GenerateOption) {
+	if s.usage == nil {
+		return
+	}
+	config := &providers.GenerateConfig{}
+	for _, option := range options {
+		if option != nil {
+			option(config)
+		}
+	}
+	model := strings.TrimSpace(config.Model)
+	effort := strings.ToLower(strings.TrimSpace(config.ThinkingLevel))
+	if base, variantEffort, ok := providers.SplitThinkingEffort(model); ok {
+		model = base
+		effort = variantEffort
+	}
+	entry := usage.Entry{
+		Time:       started,
+		Model:      model,
+		Effort:     effort,
+		Stream:     stream,
+		Status:     "ok",
+		DurationMS: time.Since(started).Milliseconds(),
+	}
+	if err != nil {
+		entry.Status = "error"
+	} else if response != nil {
+		if response.Usage != nil {
+			entry.PromptTokens = response.Usage.PromptTokens
+			entry.CompletionTokens = response.Usage.CompletionTokens
+			entry.ThoughtTokens = response.Usage.ThoughtTokens
+			entry.TotalTokens = response.Usage.TotalTokens
+		} else {
+			tokens := response.CountTokens(prompt)
+			entry.PromptTokens = int64(tokens.PromptTokens)
+			entry.CompletionTokens = int64(tokens.CompletionTokens)
+			entry.TotalTokens = int64(tokens.TotalTokens)
+		}
+		if entry.ThoughtTokens == 0 {
+			entry.ThoughtTokens = int64(utils.EstimateTokens(response.ReasoningText))
+		}
+	}
+	if recordErr := s.usage.Record(entry); recordErr != nil {
+		s.log.Warn("could not record gateway usage", zap.Error(recordErr))
 	}
 }
 

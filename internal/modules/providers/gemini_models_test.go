@@ -400,3 +400,53 @@ func TestResolveGeminiModelWithoutModelsIsUnavailable(t *testing.T) {
 		t.Fatalf("err = %#v, want ModelSelectionError with Unavailable", err)
 	}
 }
+
+func TestSplitThinkingEffort(t *testing.T) {
+	for _, tc := range []struct {
+		model, base, level string
+		ok                 bool
+	}{
+		{"gemini-deeper-analysis-effort-high-web", "gemini-deeper-analysis-web", "high", true},
+		{"gemini-deeper-analysis-effort-medium-web", "gemini-deeper-analysis-web", "medium", true},
+		{"Gemini-Deeper-Effort-Low-Web", "Gemini-Deeper-web", "low", true},
+		{"gemini-deeper-analysis-web", "", "", false},
+		{"gemini-deeper-analysis-effort-ultra-web", "", "", false},
+		{"gemini-deeper-analysis-effort-high", "", "", false},
+		{"", "", "", false},
+	} {
+		base, level, ok := SplitThinkingEffort(tc.model)
+		if ok != tc.ok {
+			t.Fatalf("SplitThinkingEffort(%q) ok=%v, want %v", tc.model, ok, tc.ok)
+		}
+		if ok && (base != tc.base || level != tc.level) {
+			t.Fatalf("SplitThinkingEffort(%q)=%q,%q, want %q,%q", tc.model, base, level, tc.base, tc.level)
+		}
+	}
+}
+
+func TestThinkingEffortModelIDIsStable(t *testing.T) {
+	for _, tc := range []struct{ input, level, want string }{
+		{"gemini-deeper-analysis-web", "high", "gemini-deeper-analysis-effort-high-web"},
+		{"gemini-deeper-analysis", "low", "gemini-deeper-analysis-effort-low-web"},
+		{"gemini-deeper-analysis-effort-medium-web", "high", "gemini-deeper-analysis-effort-high-web"},
+		{"", "high", ""},
+	} {
+		if got := ThinkingEffortModelID(tc.input, tc.level); got != tc.want {
+			t.Fatalf("ThinkingEffortModelID(%q,%q)=%q, want %q", tc.input, tc.level, got, tc.want)
+		}
+	}
+}
+
+func TestResolveModelAcceptsEffortVariant(t *testing.T) {
+	client := &Client{cachedModels: []geminiModel{{
+		ModelInfo: ModelInfo{ID: "gemini-deeper-analysis-web", DisplayName: "Deeper analysis"},
+		ModelID:   "model-id", Capacity: 1, CapacityField: 12, ModelNumber: 1,
+	}}}
+	info, err := client.ResolveModel("gemini-deeper-analysis-effort-high-web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.ID != "gemini-deeper-analysis-web" {
+		t.Fatalf("ResolveModel variant ID = %q, want the base model", info.ID)
+	}
+}

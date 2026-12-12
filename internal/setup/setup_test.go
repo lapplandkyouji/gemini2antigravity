@@ -2,6 +2,7 @@ package setup
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -51,36 +52,71 @@ func TestEnableVerboseSteps(t *testing.T) {
 	}
 }
 
-func TestChooseDefaultModelUsesWebSuffix(t *testing.T) {
-	models := []Model{{ModelID: "gemini-3-flash-web"}, {ModelID: "gemini-3-pro-web"}}
-	for _, tc := range []struct{ requested, want string }{
-		{"", "gemini-3-flash-web"},
-		{"gemini-3-flash", "gemini-3-flash-web"},
-		{"gemini-3-flash-web", "gemini-3-flash-web"},
-		{"GEMINI-3-PRO", "gemini-3-pro-web"},
-		{"gemini-3-pro-web", "gemini-3-pro-web"},
-	} {
-		if got := chooseDefaultModel(models, tc.requested); got != tc.want {
-			t.Fatalf("chooseDefaultModel(%q)=%q, want %q", tc.requested, got, tc.want)
+func TestChooseDefaultModelUsesEffortVariant(t *testing.T) {
+	var models []Model
+	for _, base := range []string{"gemini-3-flash", "gemini-3-pro"} {
+		for _, level := range []string{"low", "medium", "high"} {
+			models = append(models, Model{
+				ModelID:       base + "-effort-" + level + "-web",
+				ThinkingLevel: level,
+			})
 		}
+	}
+	for _, tc := range []struct {
+		requested, effort, want string
+	}{
+		{"", "high", "gemini-3-flash-effort-high-web"},
+		{"gemini-3-flash", "high", "gemini-3-flash-effort-high-web"},
+		{"gemini-3-flash-web", "low", "gemini-3-flash-effort-low-web"},
+		{"GEMINI-3-PRO", "medium", "gemini-3-pro-effort-medium-web"},
+		{"gemini-3-pro-effort-low-web", "high", "gemini-3-pro-effort-low-web"},
+		{"unknown", "high", "gemini-3-flash-effort-high-web"},
+	} {
+		if got := chooseDefaultModel(models, tc.requested, tc.effort); got != tc.want {
+			t.Fatalf("chooseDefaultModel(%q, %q)=%q, want %q", tc.requested, tc.effort, got, tc.want)
+		}
+	}
+	if got := chooseDefaultModel(nil, "", "high"); got != "" {
+		t.Fatalf("empty catalog default = %q, want empty", got)
 	}
 }
 
-func TestToConfigModelAdvertisesWebDisplayName(t *testing.T) {
-	got := toConfigModel(modelInfo{ID: "gemini-3-flash-web", DisplayName: "Gemini 3 Flash"}, InstallOptions{
+func TestToConfigModelsAdvertisesEffortVariants(t *testing.T) {
+	got := toConfigModels(modelInfo{ID: "gemini-3-flash-web", DisplayName: "Gemini 3 Flash"}, InstallOptions{
 		MaxTokens:       128000,
 		MaxOutputTokens: 65535,
 		ThinkingLevel:   "medium",
 	})
-	if got.ModelID != "gemini-3-flash-web" || got.DisplayName != "Gemini 3 Flash (Web)" {
-		t.Fatalf("model=%#v", got)
+	if len(got) != 3 {
+		t.Fatalf("variants = %#v, want low/medium/high", got)
 	}
-	if !got.SupportsThinking || !got.SupportsImages || got.ThinkingLevel != "medium" {
-		t.Fatalf("model capabilities=%#v", got)
+	for i, level := range []string{"low", "medium", "high"} {
+		wantID := "gemini-3-flash-effort-" + level + "-web"
+		if got[i].ModelID != wantID {
+			t.Fatalf("variant %d ID = %q, want %q", i, got[i].ModelID, wantID)
+		}
+		if got[i].DisplayName != "Gemini 3 Flash (Web) · "+strings.ToUpper(level[:1])+level[1:] {
+			t.Fatalf("variant %d display = %q", i, got[i].DisplayName)
+		}
+		if !got[i].SupportsThinking || !got[i].SupportsImages || got[i].ThinkingLevel != level {
+			t.Fatalf("variant %d capabilities = %#v", i, got[i])
+		}
 	}
-	already := toConfigModel(modelInfo{ID: "gemini-x-web", DisplayName: "Gemini X (web)"}, InstallOptions{})
-	if already.DisplayName != "Gemini X (web)" {
-		t.Fatalf("display name was duplicated: %q", already.DisplayName)
+	base := toConfigModel(modelInfo{ID: "gemini-x-web", DisplayName: "Gemini X (web)"}, InstallOptions{})
+	if base.DisplayName != "Gemini X (web)" {
+		t.Fatalf("display name was duplicated: %q", base.DisplayName)
+	}
+}
+
+func TestDedupeModelsKeepsTheFirstVariant(t *testing.T) {
+	models := []Model{
+		{ModelID: "gemini-x-effort-high-web", DisplayName: "First"},
+		{ModelID: "GEMINI-X-EFFORT-HIGH-WEB", DisplayName: "Duplicate"},
+		{ModelID: "gemini-x-effort-low-web", DisplayName: "Low"},
+	}
+	got := dedupeModels(models)
+	if len(got) != 2 || got[0].DisplayName != "First" || got[1].DisplayName != "Low" {
+		t.Fatalf("dedupeModels = %#v", got)
 	}
 }
 
