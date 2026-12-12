@@ -194,7 +194,7 @@ $env:GEMINI_COOKIES = '__Secure-1PSID=...; __Secure-1PSIDTS=...'
 
 # Terminal 2: pick an ID from GET /v1beta/models, then restart Antigravity
 # (omit --default-model to let the installer choose for this account)
-.\bin\agyb.exe install --default-model gemini-deeper-analysis-web --thinking-level high
+.\bin\agyb.exe install --default-model gemini-auto-web --thinking-level high
 ```
 
 The installer writes `~/.gemini/config/config.json` with:
@@ -297,7 +297,10 @@ by the slot in the URL. If the intended account is not the first one, set
 same tab. A slot whose model registry lists only **Auto** has no separate
 reasoning model; check another slot until `otAQ7b` lists a thinking model such
 as **Deeper analysis**. The live catalog is authoritative, so use the IDs that
-`GET /v1beta/models` returns for the chosen slot.
+`GET /v1beta/models` returns for the chosen slot. A listed **Deeper analysis**
+entry is not a guarantee of Neon access: if requests return HTTP `403`
+`Deeper analysis (Neon) is not available for this Gemini account`, use **Auto**
+or **Everyday help** instead.
 
 Quit the App and CLI before installing. `install` refuses to write while they
 are running unless you pass `--force`; `--dry-run` prints the merged config
