@@ -1,0 +1,57 @@
+name: Feature request
+description: Propose a concrete improvement
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please describe the problem and the behavior you want. Do not include
+        cookies, tokens, prompts, replies, or account identifiers.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what blocks you today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior or API shape you want.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds or other designs you tried.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - OpenAI-compatible API
+        - Claude-compatible API
+        - Gemini-compatible API
+        - Antigravity gateway / installer
+        - Model list or thinking levels
+        - Quota / usage viewer
+        - Tool calling
+        - Documentation
+        - Other
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I understand model availability is controlled by the Google account and cannot be added by this project.
+          required: true
+        - label: I searched existing issues and this is not a duplicate.
+          required: true

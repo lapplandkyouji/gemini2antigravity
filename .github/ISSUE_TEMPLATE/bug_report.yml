@@ -1,0 +1,96 @@
+name: Bug report
+description: Report a reproducible problem without sharing secrets
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Do not paste cookies, tokens, prompts, replies,
+        or account identifiers.** Redact them first.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the actual behavior.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start the gateway with ...
+        2. Call ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - OpenAI-compatible API
+        - Claude-compatible API
+        - Gemini-compatible API
+        - Antigravity gateway / installer
+        - Model list or thinking levels
+        - Quota / usage viewer
+        - Tool calling
+        - Documentation
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: model
+    attributes:
+      label: Model or endpoint
+      description: The requested model ID and endpoint, if relevant.
+      placeholder: gemini-auto-web, POST /openai/v1/chat/completions
+
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Release tag, or output of `git rev-parse --short HEAD`.
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Go/Docker version, and whether Antigravity is running.
+      placeholder: Windows 11, Go 1.24, agyb serve, Antigravity 1.x
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Redact cookies, tokens, prompts, replies, and account identifiers.
+      render: text
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I removed cookies, tokens, prompts, replies, and account identifiers from this report.
+          required: true
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I understand this project is unofficial and upstream Gemini Web changes may break it.
+          required: true

@@ -25,6 +25,10 @@
 </p>
 
 <p align="center">
+  <a href="README.vi.md">Tiếng Việt</a> | English
+</p>
+
+<p align="center">
   <b>Created with ❤️ by <a href="https://github.com/ntthanh2603">@ntthanh2603</a></b>
 </p>
 
@@ -200,8 +204,11 @@ $env:GEMINI_COOKIES = '__Secure-1PSID=...; __Secure-1PSIDTS=...'
 The installer writes `~/.gemini/config/config.json` with:
 
 - `gateway`: `enabled`, loopback `url`, and `wireProtocol: "genai"`.
-- `models.list`: the live catalog, with Web model IDs ending in `-web` and three
-  thinking-effort variants per model (Low, Medium, High).
+- `models.list`: the live catalog, with Web model IDs ending in `-web`. Models
+  the account cannot select (for example **Deeper analysis** without Neon) are
+  omitted. For every model that reports thinking levels, the installer adds one
+  effort variant per level (Low, Medium, High); a model with no selectable level
+  gets one plain picker entry.
 - `userSettings.verboseConversationSteps: true`, which makes Antigravity show
   the planner thought summaries as a collapsible **Thought for Ns** block.
   (The same switch is under **Appearance → Chat → Conversation steps**.)
@@ -213,19 +220,28 @@ The installer writes `~/.gemini/config/config.json` with:
 
 Antigravity has no separate effort control and always sends its own
 `thinkingBudget: 4096`. To make effort selectable inside the App, the installer
-turns each Web model into three picker variants:
+adds picker variants for the thinking levels the signed-in account actually
+reports. A model that offers all three looks like:
 
 ```text
-Deeper analysis (Web) · Low     gemini-deeper-analysis-effort-low-web
-Deeper analysis (Web) · Medium  gemini-deeper-analysis-effort-medium-web
-Deeper analysis (Web) · High    gemini-deeper-analysis-effort-high-web
+Auto (Web) · Low     gemini-auto-effort-low-web
+Auto (Web) · Medium  gemini-auto-effort-medium-web
+Auto (Web) · High    gemini-auto-effort-high-web
 ```
+
+A model that reports only some levels gets only those variants, and a model with
+no selectable level (for example an account whose **Auto** has none) gets a
+single plain entry without an effort suffix. `GET /v1beta/models` exposes the
+same set in the `thinkingLevels` field of each model.
 
 Pick the level in the normal model picker; the gateway parses the suffix and
 overrides the request budget, so the choice applies per conversation. The base
-ID (`gemini-deeper-analysis-web`) still works and follows the request budget.
-`install --thinking-level low|medium|high` only chooses which variant is the
-initial default; it does not lock the other levels.
+ID (`gemini-auto-web`) uses the model's first reported level (usually Low)
+unless the request sets one. An explicit level the account cannot select returns
+HTTP 400 listing the allowed levels; the gateway never silently substitutes a
+different level. `install --thinking-level low|medium|high` only chooses which
+variant is the initial default; it does not add levels the account does not
+have.
 
 ### Usage viewer
 
@@ -295,12 +311,12 @@ The Gemini cookie is shared by the browser session, but the account is selected
 by the slot in the URL. If the intended account is not the first one, set
 `GEMINI_AUTH_USER` to that number (`/u/3/app` → `3`) and copy the cookie from the
 same tab. A slot whose model registry lists only **Auto** has no separate
-reasoning model; check another slot until `otAQ7b` lists a thinking model such
-as **Deeper analysis**. The live catalog is authoritative, so use the IDs that
-`GET /v1beta/models` returns for the chosen slot. A listed **Deeper analysis**
-entry is not a guarantee of Neon access: if requests return HTTP `403`
-`Deeper analysis (Neon) is not available for this Gemini account`, use **Auto**
-or **Everyday help** instead.
+reasoning model; check another slot if you expected more. The live catalog is
+authoritative, so use the IDs that `GET /v1beta/models` returns for the chosen
+slot. Models whose policy marks them as an upgrade (for example **Deeper
+analysis** without Neon) are hidden from the list; asking for one directly still
+returns HTTP `403` with a clear message instead of falling back to another
+model.
 
 Quit the App and CLI before installing. `install` refuses to write while they
 are running unless you pass `--force`; `--dry-run` prints the merged config
@@ -344,19 +360,26 @@ Google sign-in and the native model list.
 > failing after the retries, it is usually too long for the upstream model:
 > start a new chat or compact the history and try again.
 >
-> **Deeper analysis (Neon)** is different. Some accounts can select it in the
-> Gemini Web picker even though Google refuses every request to it. The gateway
-> sends one request, then returns HTTP `403` with
+> **Deeper analysis (Neon)** is different. On accounts without Neon entitlement
+> the gateway hides it from the model list. A direct request for its ID still
+> returns HTTP `403` with
 > `Deeper analysis (Neon) is not available for this Gemini account`; it does not
 > retry the canned reply or blame the conversation length. Choose **Auto** or
 > **Everyday help** on those accounts.
+
+### Troubleshooting
+
+For cookie/session problems, hidden models and `403` entitlement errors, quota
+staleness, TLS/proxy failures, and Antigravity attach/install issues, see
+[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). Vietnamese notes are in
+[README.vi.md](README.vi.md#xử-lý-sự-cố).
 
 ---
 
 ## ✨ Features
 
 - 🌉 **Universal AI Bridge**: One server, three protocols (OpenAI, Claude, Gemini)
-- 🧩 **Antigravity App + CLI**: gateway-mode installer with Web-suffixed model IDs, Low/Medium/High effort variants in the model picker, automatic config backup, verbose thought summaries when the Gemini Web model returns them, and a clean uninstall that restores native models
+- 🧩 **Antigravity App + CLI**: gateway-mode installer with Web-suffixed model IDs, account-reported Low/Medium/High effort variants in the model picker, automatic config backup, verbose thought summaries when the Gemini Web model returns them, and a clean uninstall that restores native models
 - 📊 **Local Usage Viewer**: a **View Usage** flyout in the model picker, an in-App side panel, `/usage` dashboard and `agyb usage` show request, error, prompt, completion, thought and total-token counts per model and per day without storing prompts or account data
 - 🔌 **Drop-in Replacement**: Works with existing OpenAI / Claude / Gemini SDKs
 - 🔄 **Smart Session Management**: Auto-rotates cookies to keep sessions alive
@@ -516,7 +539,9 @@ curl http://localhost:4981/openai/v1/models
 Use a returned model ID in your requests. IDs are derived from Gemini's current
 display labels, such as `gemini-3.6-flash` and `gemini-3.1-pro`; they are not a
 fixed allowlist. Every selectable registry entry is returned, so newly added
-Gemini models become available without a code update. Category names returned
+Gemini models become available without a code update. Rows the account policy
+marks as upgrade-only are omitted; a direct request for one still returns HTTP
+403 instead of silently using another model. Category names returned
 by Gemini remain aliases, and `gemini-advanced` is retained as a compatibility
 alias for the discovered Pro category. An unavailable or unknown name returns
 an error instead of silently selecting another model.
@@ -526,8 +551,10 @@ Many accounts now get Gemini Web's **Auto** picker. These accounts list only
 because Gemini chooses the model for each request and uses Pro only when the
 account is allowed it. Use `gemini-auto` for every endpoint (and
 `gemini-auto-canvas` / `gemini-auto-music` for Canvas and music). On the OpenAI
-API, set `reasoning_effort` to `low`, `medium` or `high` to choose the thinking
-level. `gemini-pro` and `gemini-advanced` return HTTP 400 on these accounts, and
+API, `reasoning_effort` accepts the levels in that model's `thinkingLevels`
+field, usually `low`, `medium` and `high`. An empty list means the account
+reports no selectable thinking level for the model. `gemini-pro` and
+`gemini-advanced` return HTTP 400 on these accounts, and
 the error message says to use `gemini-auto`. The examples in this README use
 `gemini-auto`. If your account lists Pro, you can use `gemini-pro` instead.
 
@@ -558,10 +585,12 @@ Set `reasoning_effort` to `low`, `medium`, or `high` in
 }
 ```
 
-Omitting this field preserves the existing low setting. The other OpenAI
-values are clamped to the nearest Gemini level (`none` and `minimal` → `low`,
-`xhigh` → `high`); anything else returns HTTP 400. The mapping is based on Gemini 3.6 Flash browser captures;
-availability of thinking levels on other models depends on Gemini Web.
+Omitting this field uses the model's first reported level (usually `low`). The
+other OpenAI values are clamped to the nearest Gemini level (`none` and
+`minimal` → `low`, `xhigh` → `high`); a level the signed-in account cannot
+select for that model returns HTTP 400 listing the allowed levels. The mapping
+is based on Gemini 3.6 Flash browser captures; availability of thinking levels
+on other models depends on Gemini Web and is published in `thinkingLevels`.
 
 When Gemini thinks, the reasoning it reports is Google's thought **summary** —
 the same status lines the Gemini web UI shows in its Thinking block (for
