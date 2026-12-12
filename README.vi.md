@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <b>Duy trì bởi <a href="https://github.com/lapplandkyouji">@lapplandkyouji</a></b><br/>
+  <b>Chủ sở hữu và duy trì bởi <a href="https://github.com/lapplandkyouji">@lapplandkyouji</a></b><br/>
   Dựa trên <a href="https://github.com/ntthanh2603/gemini-web-to-api">gemini-web-to-api</a> của <a href="https://github.com/ntthanh2603">@ntthanh2603</a>
 </p>
 
@@ -435,6 +435,7 @@ Xem thêm hướng dẫn chi tiết bằng tiếng Anh tại [docs/TROUBLESHOOTI
 
 ## Đóng góp và giấy phép
 
+- Chủ sở hữu và người duy trì: [@lapplandkyouji](https://github.com/lapplandkyouji).
 - Mở issue/PR tại [github.com/lapplandkyouji/gemini2antigravity](https://github.com/lapplandkyouji/gemini2antigravity).
 - Mã nguồn gốc: [gemini-web-to-api](https://github.com/ntthanh2603/gemini-web-to-api) của [@ntthanh2603](https://github.com/ntthanh2603).
 - Chạy `go test ./...` và `go vet ./...` trước khi gửi PR.

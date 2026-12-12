@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <b>Maintained by <a href="https://github.com/lapplandkyouji">@lapplandkyouji</a></b><br/>
+  <b>Owned and maintained by <a href="https://github.com/lapplandkyouji">@lapplandkyouji</a></b><br/>
   Based on <a href="https://github.com/ntthanh2603/gemini-web-to-api">gemini-web-to-api</a> by <a href="https://github.com/ntthanh2603">@ntthanh2603</a>
 </p>
 
@@ -797,7 +797,7 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ---
 
-## 👤 Maintainer
+## 👤 Owner & maintainer
 
 - **lapplandkyouji** ([@lapplandkyouji](https://github.com/lapplandkyouji)) — owner and maintainer
 
@@ -828,4 +828,4 @@ If you find this project useful, please consider giving it a star! ⭐
 
 ---
 
-**Maintained by [@lapplandkyouji](https://github.com/lapplandkyouji). Originally based on [gemini-web-to-api](https://github.com/ntthanh2603/gemini-web-to-api) by [@ntthanh2603](https://github.com/ntthanh2603).**
+**Owned and maintained by [@lapplandkyouji](https://github.com/lapplandkyouji). Originally based on [gemini-web-to-api](https://github.com/ntthanh2603/gemini-web-to-api) by [@ntthanh2603](https://github.com/ntthanh2603).**
