@@ -4,11 +4,13 @@
 // title, rows and reset text.
 //
 // Antigravity's native quota API is backed by Google Cloud and returns an empty
-// summary when the app runs through this gateway. Instead of inventing a
-// percentage, the flyout reports what the gateway can actually observe: the
-// number of successful requests in the rolling 5-hour and weekly windows and
-// when the oldest one leaves the window. It only reads local usage metadata;
-// it never touches prompts, replies, cookies or account identifiers.
+// summary when the app runs through this gateway. Google does publish the real
+// account limits on gemini.google.com/u/<n>/usage, and the gateway reads that
+// page with the signed-in cookies and exposes it at /usage.json. The flyout
+// shows only those observed percentages and reset times. If Google's numbers
+// are unavailable it falls back to clearly labelled gateway request counts
+// instead of inventing a quota. It never touches prompts, replies, cookies or
+// account identifiers.
 //
 // This file is embedded in the agyb binary. __AGYB_GATEWAY_URL__ is replaced
 // before injection.
@@ -113,6 +115,101 @@
       return "Resets in <1m";
     }
 
+    function ring(fractionUsed, size) {
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("width", String(size));
+      svg.setAttribute("height", String(size));
+      svg.setAttribute("viewBox", "0 0 " + size + " " + size);
+      svg.setAttribute("aria-hidden", "true");
+      const radius = (size - 4) / 2;
+      const center = size / 2;
+      const circumference = 2 * Math.PI * radius;
+      const fraction = Math.max(0, Math.min(1, Number(fractionUsed) || 0));
+
+      const track = document.createElementNS(ns, "circle");
+      track.setAttribute("cx", String(center));
+      track.setAttribute("cy", String(center));
+      track.setAttribute("r", String(radius));
+      track.setAttribute("fill", "none");
+      track.setAttribute("stroke", "currentColor");
+      track.setAttribute("stroke-opacity", "0.2");
+      track.setAttribute("stroke-width", "2");
+      svg.append(track);
+
+      const arc = document.createElementNS(ns, "circle");
+      arc.setAttribute("cx", String(center));
+      arc.setAttribute("cy", String(center));
+      arc.setAttribute("r", String(radius));
+      arc.setAttribute("fill", "none");
+      arc.setAttribute("stroke", "currentColor");
+      arc.setAttribute("stroke-width", "2");
+      arc.setAttribute("stroke-linecap", "round");
+      arc.setAttribute("stroke-dasharray", circumference.toFixed(2));
+      arc.setAttribute("stroke-dashoffset", (circumference * (1 - fraction)).toFixed(2));
+      arc.setAttribute("transform", "rotate(-90 " + center + " " + center + ")");
+      svg.append(arc);
+      return svg;
+    }
+
+    function quotaWindow(quota, poolType) {
+      for (const window of (quota && quota.windows) || []) {
+        if (window && window.pool_type === poolType) return window;
+      }
+      return null;
+    }
+
+    function quotaPercent(window) {
+      const value = Number(window && window.used_percent);
+      if (!Number.isFinite(value)) return null;
+      return Math.max(0, Math.min(100, Math.round(value)));
+    }
+
+    function quotaReset(window) {
+      if (!window || !window.resets_at) return 0;
+      const time = Date.parse(window.resets_at);
+      return Number.isFinite(time) ? time : 0;
+    }
+
+    function planLabel(plan) {
+      const value = String(plan || "").trim();
+      if (!value) return "";
+      return value.toUpperCase() === "TIER1" ? "Pro" : value;
+    }
+
+    function quotaRow(label, window) {
+      const percent = quotaPercent(window);
+      const row = element(
+        "div",
+        "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-2 py-1 rounded-md text-sm",
+      );
+      row.append(element("span", "truncate text-muted-foreground", label));
+
+      const right = element("span", "flex items-center justify-end gap-1.5");
+      if (percent === null) {
+        right.append(element("span", "text-muted-foreground", "—"));
+      } else {
+        const fraction = Number(window && window.fraction_used);
+        const badge = element("span", "flex items-center gap-1.5");
+        badge.append(
+          ring(Number.isFinite(fraction) ? fraction : percent / 100, 14),
+          element("span", "text-muted-foreground", percent + "% used"),
+        );
+        right.append(badge);
+      }
+      row.append(right);
+
+      const reset = formatReset(quotaReset(window));
+      if (reset) row.append(element("span", "col-span-2 truncate text-muted-foreground", reset));
+      if (window && window.resets_at) {
+        const exact = new Date(window.resets_at).toLocaleString();
+        if (exact !== "Invalid Date") row.title = exact;
+      }
+      return row;
+    }
+
+    // Fallback data: gateway request counts. These are traffic the gateway
+    // observed, not a quota, so the panel labels them explicitly.
     function recentTotals(data, spanMs) {
       const totals = { requests: 0, errors: 0, successful: 0, total_tokens: 0 };
       const now = Date.now();
@@ -188,6 +285,23 @@
       return row;
     }
 
+    function footerNote(text, suffix) {
+      const note = element(
+        "div",
+        "truncate px-2 pb-1 pt-1 text-[11px] leading-tight text-muted-foreground",
+      );
+      note.style.opacity = "0.65";
+      const link = document.createElement("a");
+      link.href = gatewayUrl + "/usage";
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      link.className = "underline-offset-2 hover:text-foreground hover:underline";
+      link.textContent = text;
+      note.append(link);
+      if (suffix) note.append(document.createTextNode(suffix));
+      return note;
+    }
+
     function buildPanel(data) {
       const panel = element("div", "flex flex-col min-h-0 select-none");
       panel.setAttribute("data-testid", "model-quota-panel");
@@ -201,30 +315,53 @@
       panel.append(header);
 
       const body = element("div", "flex flex-col gap-1 min-h-0");
-      const group = element("div", "flex flex-col gap-px p-1");
-      group.append(element("div", "text-sm px-2 pb-0 pt-1 text-foreground font-medium select-none", "Gemini Models"));
+      const quota = data && data.quota;
+      const fiveHour = quotaWindow(quota, "GXU_FIVE_HOURLY");
+      const weekly = quotaWindow(quota, "GXU_WEEKLY");
 
-      const weekly = windowTotals(data, "last_7d", WEEK);
-      const fiveHour = windowTotals(data, "last_5h", FIVE_HOURS);
+      if (fiveHour || weekly) {
+        const group = element("div", "flex flex-col gap-px p-1");
+        const plan = planLabel(quota.plan);
+        group.append(
+          element(
+            "div",
+            "text-sm px-2 pb-0 pt-1 text-foreground font-medium select-none",
+            plan ? "Gemini Web · " + plan : "Gemini Web account",
+          ),
+        );
+        if (fiveHour) group.append(quotaRow("Current usage", fiveHour));
+        if (weekly) group.append(quotaRow("Weekly limit", weekly));
+        body.append(group);
+        panel.append(body);
+
+        const note = footerNote("Google-reported", " · gemini.google.com");
+        if (quota.stale) {
+          note.append(document.createTextNode(" · cached"));
+          note.title = quota.error
+            ? "Last refresh failed: " + quota.error
+            : "Showing the last successful refresh";
+        }
+        panel.append(note);
+        return panel;
+      }
+
+      const group = element("div", "flex flex-col gap-px p-1");
       group.append(
-        usageRow("Weekly window", weekly, windowReset(data, "last_7d", WEEK)),
-        usageRow("5h window", fiveHour, windowReset(data, "last_5h", FIVE_HOURS)),
+        element(
+          "div",
+          "text-sm px-2 pb-0 pt-1 text-foreground font-medium select-none",
+          "Gateway requests",
+        ),
+      );
+      group.append(
+        usageRow("Weekly window", windowTotals(data, "last_7d", WEEK), windowReset(data, "last_7d", WEEK)),
+        usageRow("5h window", windowTotals(data, "last_5h", FIVE_HOURS), windowReset(data, "last_5h", FIVE_HOURS)),
       );
       body.append(group);
       panel.append(body);
 
-      const note = element(
-        "div",
-        "truncate px-2 pb-1 pt-1 text-[11px] leading-tight text-muted-foreground",
-      );
-      note.style.opacity = "0.65";
-      const link = document.createElement("a");
-      link.href = gatewayUrl + "/usage";
-      link.target = "_blank";
-      link.rel = "noreferrer";
-      link.className = "underline-offset-2 hover:text-foreground hover:underline";
-      link.textContent = "Successful gateway requests";
-      note.append(link, document.createTextNode(" · not Google quota"));
+      const note = footerNote("Google quota unavailable", "");
+      if (data && data.quota_error) note.title = String(data.quota_error);
       panel.append(note);
       return panel;
     }

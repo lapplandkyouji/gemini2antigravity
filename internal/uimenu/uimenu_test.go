@@ -63,12 +63,23 @@ func TestIsHubPage(t *testing.T) {
 }
 
 func TestInjectScriptReportsObservedUsageOnly(t *testing.T) {
-	for _, banned := range []string{"% left", "Local gateway budget", "AGY_5H_LIMIT", "AGY_WEEKLY_LIMIT"} {
+	for _, banned := range []string{"% left", "Local gateway budget", "AGY_5H_LIMIT", "AGY_WEEKLY_LIMIT", "not Google quota"} {
 		if strings.Contains(injectJS, banned) {
 			t.Fatalf("inject.js still contains %q", banned)
 		}
 	}
-	for _, required := range []string{"Weekly window", "5h window", "successful", "failed", "not Google quota"} {
+	for _, required := range []string{
+		"GXU_FIVE_HOURLY",
+		"GXU_WEEKLY",
+		"% used",
+		"data.quota",
+		"gemini.google.com",
+		"Google quota unavailable",
+		"Weekly window",
+		"5h window",
+		"successful",
+		"failed",
+	} {
 		if !strings.Contains(injectJS, required) {
 			t.Fatalf("inject.js is missing %q", required)
 		}

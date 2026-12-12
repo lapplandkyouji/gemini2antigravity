@@ -3,12 +3,15 @@ package providers
 import (
 	"context"
 
+	"gemini-web-to-api/internal/usage"
+
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 )
 
 var Module = fx.Options(
 	fx.Provide(NewClient),
+	fx.Provide(func(client *Client) usage.QuotaProvider { return client }),
 	fx.Provide(NewProviderManager),
 	fx.Invoke(RegisterProvider),
 )

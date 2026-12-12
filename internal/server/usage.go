@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+
 	"gemini-web-to-api/internal/usage"
 
 	"github.com/gofiber/fiber/v3"
@@ -8,10 +10,11 @@ import (
 )
 
 // RegisterUsageRoutes exposes the local usage viewer. It is read-only and
-// contains only model names, token counts, durations and statuses; prompts,
-// replies, cookies and account identifiers are never stored. The gateway binds
-// to loopback by default, so the viewer is local to this machine.
-func RegisterUsageRoutes(app *fiber.App, store *usage.Store, log *zap.Logger) {
+// contains only model names, token counts, durations, statuses and the real
+// Gemini Web usage percentages; prompts, replies, cookies and account
+// identifiers are never stored. The gateway binds to loopback by default, so
+// the viewer is local to this machine.
+func RegisterUsageRoutes(app *fiber.App, store *usage.Store, quotaProvider usage.QuotaProvider, log *zap.Logger) {
 	app.Get("/usage", func(c fiber.Ctx) error {
 		c.Set(fiber.HeaderContentType, "text/html; charset=utf-8")
 		c.Set(fiber.HeaderCacheControl, "no-store")
@@ -29,9 +32,25 @@ func RegisterUsageRoutes(app *fiber.App, store *usage.Store, log *zap.Logger) {
 				},
 			})
 		}
+		summary.Quota, summary.QuotaError = readQuota(c.Context(), quotaProvider, log)
 		c.Set(fiber.HeaderCacheControl, "no-store")
 		return c.JSON(summary)
 	})
+}
+
+func readQuota(ctx context.Context, provider usage.QuotaProvider, log *zap.Logger) (*usage.Quota, string) {
+	if provider == nil {
+		return nil, "Gemini Web usage is not configured."
+	}
+	quota, err := provider.FetchQuota(ctx)
+	if err != nil {
+		log.Warn("could not read Gemini Web usage limits", zap.Error(err))
+		return nil, "Could not read Gemini Web usage limits."
+	}
+	if quota.Stale && quota.Error != "" {
+		log.Warn("showing the last good Gemini Web usage limits", zap.String("reason", quota.Error))
+	}
+	return &quota, ""
 }
 
 const usageDashboardHTML = `<!doctype html>
@@ -125,6 +144,12 @@ const usageDashboardHTML = `<!doctype html>
 
   <div class="error" id="error"></div>
 
+  <section id="quota-section" style="display: none">
+    <h2>Gemini Web account</h2>
+    <div class="cards" id="quota"></div>
+    <div class="hint" id="quota-note"></div>
+  </section>
+
   <section>
     <h2>All time</h2>
     <div class="cards" id="totals"></div>
@@ -209,6 +234,54 @@ const usageDashboardHTML = `<!doctype html>
       card("Gateway time", duration(totals.duration_ms))
     );
   }
+  function quotaWindow(quota, poolType) {
+    var windows = (quota && quota.windows) || [];
+    for (var i = 0; i < windows.length; i++) {
+      if (windows[i] && windows[i].pool_type === poolType) return windows[i];
+    }
+    return null;
+  }
+  function quotaPlan(plan) {
+    var value = String(plan || "").trim();
+    if (!value) return "";
+    return value.toUpperCase() === "TIER1" ? "Pro" : value;
+  }
+  function quotaCard(label, window) {
+    var percent = Math.max(0, Math.min(100, Math.round(Number(window.used_percent) || 0)));
+    var hints = [];
+    if (window.resets_at) {
+      var reset = new Date(window.resets_at);
+      if (!isNaN(reset.getTime())) hints.push("Resets " + reset.toLocaleString());
+    }
+    if (window.remaining_credits) hints.push(window.remaining_credits + " credits left");
+    return card(label, percent + "% used", hints.join(" · "));
+  }
+  function renderQuota(quota, quotaError) {
+    var section = document.getElementById("quota-section");
+    var target = document.getElementById("quota");
+    var note = document.getElementById("quota-note");
+    var fiveHour = quotaWindow(quota, "GXU_FIVE_HOURLY");
+    var weekly = quotaWindow(quota, "GXU_WEEKLY");
+    if (!fiveHour && !weekly) {
+      target.replaceChildren();
+      note.textContent = quotaError || "";
+      section.style.display = quotaError ? "block" : "none";
+      return;
+    }
+    var cards = [];
+    if (fiveHour) cards.push(quotaCard("Current usage (5h)", fiveHour));
+    if (weekly) cards.push(quotaCard("Weekly usage", weekly));
+    target.replaceChildren.apply(target, cards);
+    var parts = ["Google-reported at gemini.google.com"];
+    if (quota.plan) parts.push("Plan " + quotaPlan(quota.plan));
+    if (quota.fetched_at) {
+      var fetched = new Date(quota.fetched_at);
+      if (!isNaN(fetched.getTime())) parts.push("Fetched " + fetched.toLocaleTimeString());
+    }
+    if (quota.stale) parts.push("cached" + (quota.error ? " · " + quota.error : ""));
+    note.textContent = parts.join(" · ");
+    section.style.display = "block";
+  }
   function cell(text, className) { return el("td", text, className); }
   function numCell(text) { return cell(text, "num"); }
   function emptyRow(body, columns) {
@@ -282,6 +355,7 @@ const usageDashboardHTML = `<!doctype html>
       var data = await response.json();
       setCards(document.getElementById("totals"), data.totals || {});
       setCards(document.getElementById("today"), data.today || {});
+      renderQuota(data.quota, data.quota_error);
       renderModels(data.by_model);
       renderDays(data.by_day);
       renderRecent(data.recent);

@@ -24,6 +24,7 @@ import (
 
 	"gemini-web-to-api/internal/commons/configs"
 	"gemini-web-to-api/internal/commons/utils"
+	"gemini-web-to-api/internal/usage"
 
 	"github.com/google/uuid"
 	"github.com/imroc/req/v3"
@@ -88,6 +89,13 @@ type Client struct {
 	// videoJobTimeout bounds one video job (GEMINI_VIDEO_TIMEOUT_MINUTES);
 	// zero means defaultVideoJobTimeout.
 	videoJobTimeout time.Duration
+
+	// quotaMu serializes Gemini Web usage refreshes. quotaCache is the last
+	// real Google snapshot; quotaTTL and quotaNow are test seams for its cache.
+	quotaMu    sync.Mutex
+	quotaCache *usage.Quota
+	quotaTTL   time.Duration
+	quotaNow   func() time.Time
 }
 
 type CookieStore struct {
@@ -160,6 +168,8 @@ func newClient(cfg *configs.Config, log *zap.Logger, validate func(ctx context.C
 		errorReplies:           append(append([]string(nil), defaultErrorReplies...), cfg.Gemini.ErrorReplies...),
 		sessionValidator:       validate,
 		envCookieHash:          cookieHeaderHash(cfg.Gemini.Cookies),
+		quotaTTL:               defaultQuotaCacheTTL,
+		quotaNow:               time.Now,
 	}
 }
 

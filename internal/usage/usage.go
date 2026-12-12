@@ -77,9 +77,8 @@ type WindowTotals struct {
 	ResetsAt        time.Time `json:"resets_at,omitempty"`
 }
 
-// Windows holds rolling usage for the model picker. Gemini Web does not expose
-// an official quota, so these are observed request/token counts rather than a
-// claim about the account's remaining allowance.
+// Windows holds rolling gateway request/token counts. They describe traffic the
+// gateway observed; they are not a quota. The real Google quota is in Quota.
 type Windows struct {
 	Last5h WindowTotals `json:"last_5h"`
 	Last7d WindowTotals `json:"last_7d"`
@@ -92,6 +91,8 @@ type Summary struct {
 	Totals      Totals        `json:"totals"`
 	Today       Totals        `json:"today"`
 	Windows     Windows       `json:"windows"`
+	Quota       *Quota        `json:"quota,omitempty"`
+	QuotaError  string        `json:"quota_error,omitempty"`
 	ByModel     []ModelTotals `json:"by_model"`
 	ByDay       []DayTotals   `json:"by_day"`
 	Recent      []Entry       `json:"recent"`

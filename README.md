@@ -241,8 +241,10 @@ stored.
 
 The dashboard is also at `http://127.0.0.1:4981/usage`, with JSON at
 `/usage.json`. It shows all-time and today's requests, errors, prompt,
-completion, thought and total tokens, plus per-model and per-day tables. The
-JSONL file is `~/.gemini/agyb/usage.jsonl`; set `AGY_USAGE_PATH` to move it.
+completion, thought and total tokens, plus per-model and per-day tables. When
+the Gemini Web page is readable it also shows Google's account-wide usage
+limits. The JSONL file is `~/.gemini/agyb/usage.jsonl`; set `AGY_USAGE_PATH` to
+move it.
 `agyb usage` reads the gateway when it is running and falls back to the local
 file when it is not.
 
@@ -262,15 +264,20 @@ On Windows, `agyb install` also adds `--remote-debugging-port=0` to the
 Antigravity shortcuts (Start Menu, Desktop and taskbar pins). `agyb serve` reads
 the chosen port from `%APPDATA%\Antigravity\DevToolsActivePort` and injects a
 **View Usage** row into the model picker. The flyout follows the native quota
-layout: an **Usage** header, a **Gemini Models** group, **Weekly window** and
-**5h window** rows, and **Resets in ...**. Instead of inventing a percentage,
-it reports what the gateway can actually observe from `/usage.json`: the
-number of successful requests in each rolling window, the number of failed
-attempts, and when the oldest successful request leaves the window.
+layout and shows Google's own numbers for the signed-in Gemini Web account:
+**Current usage** and **Weekly limit**, each with **% used**, a usage ring and
+**Resets in ...**.
 
-Google's native quota summary returns empty in gateway mode because it reports
-Google Cloud quota, not requests sent through Gemini Web, so the flyout does not
-claim a "% left". The full token and per-model breakdown remains at
+The source is `https://gemini.google.com/u/<slot>/usage`, the same page Gemini
+Web shows under **Usage limits**. The gateway fetches it with the cookies from
+`.env`, reads the two published pools (`GXU_FIVE_HOURLY` and `GXU_WEEKLY`) and
+caches the result for one minute. These are account-wide Gemini Web limits, not
+per-model Antigravity quotas. If Google's page cannot be read, the flyout keeps
+the last good snapshot and labels it **cached**; if there is no snapshot yet, it
+falls back to clearly labelled gateway request counts instead of inventing a
+percentage. It never stores prompts, replies, cookies or account identifiers.
+
+The full token and per-model breakdown remain at
 `http://127.0.0.1:4981/usage`.
 
 This is runtime DOM injection over Chromium's loopback-only DevTools endpoint:
