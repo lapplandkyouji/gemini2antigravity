@@ -2,11 +2,11 @@
   <img src="assets/gemini.png" width="400" alt="Gemini Logo">
 </p>
 
-<h1 align="center">Gemini Web To API 🚀</h1>
+<h1 align="center">Gemini2Antigravity 🚀</h1>
 
 <p align="center">
-  Biến giao diện Gemini Web thành API chuẩn OpenAI, Claude và Gemini.<br/>
-  Dùng Gemini mà không cần API key — chỉ cần cookie phiên đăng nhập.
+  <b>Đưa Gemini Web vào Antigravity — chỉ với model và mức suy luận mà tài khoản của bạn thực sự dùng được.</b><br/>
+  Gateway Go chạy cục bộ: tự đọc catalog, inject qua CDP, mở API tương thích OpenAI/Claude/Gemini và hiển thị quota thật của Google.
 </p>
 
 <p align="center">
@@ -41,14 +41,24 @@
 
 ## Vì sao dùng?
 
-Bạn muốn dùng Gemini mới nhất nhưng không có API key, hoặc muốn dùng chung tài khoản Gemini Web với các ứng dụng hỗ trợ OpenAI/Claude/Gemini. Gateway này chạy cục bộ, dùng cookie Gemini Web của bạn và chuyển tiếp yêu cầu đến giao diện web.
+Antigravity có model picker cố định, và không phải model nào bạn thấy trong Gemini Web cũng thực sự dùng được với tài khoản Google hiện tại.
 
-Điểm khác biệt của bản phát hành này:
+**Gemini2Antigravity** là cầu nối cục bộ giúp bạn:
 
-- **Danh mục model lấy từ chính tài khoản đang đăng nhập.** Model bị khoá hoặc chỉ là nút nâng cấp không được liệt kê.
-- **Mức suy luận (reasoning level) cũng lấy từ tài khoản.** Chỉ các mức tài khoản dùng được mới xuất hiện trong model picker.
-- **Không bịa số liệu quota.** Chỉ hiển thị số Google báo; nếu không đọc được thì ghi rõ là dữ liệu cũ.
-- **Không lưu nội dung hội thoại.** Không prompt, không câu trả lời, không cookie, không định danh tài khoản trong file usage.
+- Dùng lại phiên Gemini Web sẵn có — không cần API key, không cần Google Cloud project.
+- Đọc model registry và reasoning level trực tiếp từ tài khoản đang đăng nhập.
+- Chỉ công bố model và mức suy luận tài khoản thực sự dùng được.
+- Ẩn các lựa chọn không có quyền như **Deeper analysis (Neon)**; gọi trực tiếp trả `403` rõ ràng.
+- Inject catalog vào Antigravity qua CDP — không sửa binary Antigravity.
+- Phục vụ cùng catalog qua API tương thích OpenAI, Claude và Gemini.
+- Hiển thị quota 5 giờ và weekly thật của Google, không bịa phần trăm.
+
+**Phù hợp khi**:
+
+- Bạn muốn Antigravity dùng đúng model Gemini Web mà gói tài khoản của bạn được cấp.
+- Bạn cần một gateway cục bộ chung cho Antigravity, OpenAI SDK, Claude SDK và Gemini SDK.
+- Bạn muốn lỗi quyền model rõ ràng thay vì tự động fallback.
+- Bạn nghiên cứu cầu nối phiên web cục bộ mà không sửa binary closed-source.
 
 ---
 
@@ -94,7 +104,7 @@ docker run -d -p 4981:4981 \
   -e GEMINI_MIN_GAP_MS=1500 \
   -e GEMINI_MAX_GAP_MS=4000 \
   -v ./cookies:/home/appuser/.cookies \
-  --name gemini-web-to-api \
+  --name gemini2antigravity \
   --restart unless-stopped \
   ghcr.io/lapplandkyouji/gemini2antigravity:latest
 ```

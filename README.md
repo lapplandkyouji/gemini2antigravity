@@ -6,7 +6,7 @@
   <a href="https://github.com/lapplandkyouji/gemini2antigravity/releases"><img src="https://img.shields.io/github/v/release/lapplandkyouji/gemini2antigravity?style=flat-square&logo=github&color=3670ad" alt="Release"></a>
   <a href="https://golang.org/"><img src="https://img.shields.io/badge/Go-1.21+-00ADD8?style=flat-square&logo=go" alt="Go Version"></a>
   <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Ready-2496ED?style=flat-square&logo=docker" alt="Docker"></a>
-  <a href="https://github.com/lapplandkyouji/gemini2antigravity/pkgs/container/gemini-web-to-api"><img src="https://img.shields.io/badge/GHCR-Ready-2496ED?style=flat-square&logo=github" alt="GHCR"></a>
+  <a href="https://github.com/lapplandkyouji/gemini2antigravity/pkgs/container/gemini2antigravity"><img src="https://img.shields.io/badge/GHCR-Ready-2496ED?style=flat-square&logo=github" alt="GHCR"></a>
   <a href="https://github.com/lapplandkyouji/gemini2antigravity/blob/main/LICENSE"><img src="https://img.shields.io/github/license/lapplandkyouji/gemini2antigravity?style=flat-square&color=orange" alt="License"></a>
   <img src="https://img.shields.io/badge/Maintained%3F-yes-green.svg?style=flat-square" alt="Maintained">
 </p>
@@ -17,11 +17,11 @@
   <img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square" alt="PRs Welcome">
 </p>
 
-<h1 align="center">Gemini Web To API 🚀</h1>
+<h1 align="center">Gemini2Antigravity 🚀</h1>
 
 <p align="center">
-  Transforms Google Gemini web interface into a standardized REST API.<br/>
-  Access Gemini's power without API keys — just use your cookies!
+  <b>Bring Gemini Web into Antigravity — with the models and reasoning levels your account can actually use.</b><br/>
+  A local Go gateway with live catalog discovery, CDP injection, OpenAI/Claude/Gemini-compatible APIs, and the real Google quota.
 </p>
 
 <p align="center">
@@ -40,23 +40,26 @@
 
 ---
 
-## 🎯 Why Gemini Web To API?
+## 🎯 Why Gemini2Antigravity?
 
-**Problem**: You want to use Google Gemini's latest models, but you don't have an API key or prefer not to use one.
+Antigravity is a solid client, but its model picker is fixed — and a model shown in Gemini Web is not always a model your Google account can actually use.
 
-**Solution**: Creates a local API server that:
+**Gemini2Antigravity** is a local bridge that:
 
-- ✅ Connects to Gemini's web interface using your browser cookies
-- ✅ Exposes OpenAI / Claude / Gemini-compatible API endpoints
-- ✅ No API keys needed — just cookies from your browser
-- ✅ Handles authentication and session management automatically
+- ✅ Uses your existing Gemini Web session — no API key, no Google Cloud project
+- ✅ Reads the live model registry and reasoning levels from that account
+- ✅ Publishes only the models and levels the account can really use
+- ✅ Hides entitlement dead ends such as **Deeper analysis (Neon)** and answers direct calls with a clear `403`
+- ✅ Injects the catalog into Antigravity over CDP — the Antigravity binary is never patched
+- ✅ Serves the same catalog through OpenAI, Claude, and Gemini-compatible endpoints
+- ✅ Shows Google's real five-hour and weekly quota, never an invented percentage
 
-**Use Cases**:
+**Built for**:
 
-- Use Gemini without API keys
-- Test Gemini integration locally
-- Build applications leveraging Gemini's latest models
-- Develop with cookie-based authentication
+- Running Antigravity with the Gemini Web models your subscription actually grants
+- One local gateway for Antigravity, the OpenAI SDK, the Claude SDK, and Gemini SDK clients
+- Diagnosing model and entitlement problems with explicit errors instead of silent fallback
+- Researching local web-session bridges without modifying closed-source binaries
 
 ---
 
@@ -96,7 +99,7 @@ docker run -d -p 4981:4981 \
   -v ./cookies:/home/appuser/.cookies \
   --tmpfs /tmp:rw,size=512m \
   --tmpfs /home/appuser/.cache:rw,size=256m \
-  --name gemini-web-to-api \
+  --name gemini2antigravity \
   --restart unless-stopped \
   ghcr.io/lapplandkyouji/gemini2antigravity:latest
 ```
@@ -175,7 +178,7 @@ curl -X POST http://localhost:4981/openai/v1/chat/completions \
   -d '{"model": "gemini-auto", "messages": [{"role": "user", "content": "Hello!"}]}'
 ```
 
-Your Gemini Web To API is running at `http://localhost:4981` 🎉
+Your Gemini2Antigravity gateway is running at `http://localhost:4981` 🎉
 
 ---
 
