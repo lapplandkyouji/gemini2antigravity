@@ -45,8 +45,8 @@ config.yml
 ./server
 
 # compiled binary
-g2a
-g2a.exe
+/g2a
+/g2a.exe
 
 # Editor/IDE
 .idea/
