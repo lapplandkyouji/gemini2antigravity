@@ -219,7 +219,7 @@ Một số tài khoản thấy **Deeper analysis** trong giao diện Gemini Web 
 - Chỉ thử một lần; không retry câu trả lời canned và không gợi ý "hội thoại quá dài".
 - Không tự chuyển sang Auto/Everyday để tránh che giấu lỗi quyền.
 
-Quyền Neon được xác định từ chính trang usage của tài khoản: gateway chỉ giữ Deeper khi Google báo `accountAttributes.isTierNeonConsumerAccount` hoặc `featureGates.canSeeTierNeonLogo` là `true`. Nếu không đọc được trang usage hoặc hai trường này vắng mặt, Deeper bị ẩn (fail-closed) thay vì đoán. Danh sách model trong giao diện Gemini Web không đủ tin cậy vì tài khoản có thể thấy Deeper nhưng Google vẫn từ chối request.
+Quyền dùng Neon lấy từ policy model của chính tài khoản: gateway giữ Deeper khi Google báo model đó chọn được, và ẩn khi policy đánh dấu là bản nâng cấp chưa mở. Gateway không dùng hai cờ `isTierNeonConsumerAccount` / `canSeeTierNeonLogo` trên trang usage, vì nhiều tài khoản Pro vẫn dùng được Deeper trong khi hai cờ này là `false`.
 
 Muốn dùng Deeper/Neon, tài khoản phải thực sự có quyền Neon do Google cấp. Không có cách nào bật bằng code.
 

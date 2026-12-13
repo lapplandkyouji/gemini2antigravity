@@ -54,6 +54,10 @@ type Client struct {
 	cachedModels     []geminiModel
 	defaultTemporary bool
 
+	// uploadCache reuses a recent upload across turns: Antigravity attaches the
+	// same screenshots and context files again on later requests.
+	uploadCache *uploadCache
+
 	// firstResponseTimeout and streamIdleTimeout bound a StreamGenerate read;
 	// zero disables them. errorReplies are canned failure answers to retry.
 	firstResponseTimeout time.Duration
@@ -174,6 +178,7 @@ func newClient(cfg *configs.Config, log *zap.Logger, validate func(ctx context.C
 		errorReplies:           append(append([]string(nil), defaultErrorReplies...), cfg.Gemini.ErrorReplies...),
 		sessionValidator:       validate,
 		envCookieHash:          cookieHeaderHash(cfg.Gemini.Cookies),
+		uploadCache:            newUploadCache(defaultUploadCacheTTL, defaultUploadCacheEntries, nil),
 		quotaTTL:               defaultQuotaCacheTTL,
 		quotaNow:               time.Now,
 	}
@@ -498,14 +503,6 @@ func (c *Client) refreshSessionToken(ctx context.Context) error {
 	c.sessionID = sessionID
 	c.language = language
 	c.mu.Unlock()
-
-	// Keep the usage snapshot warm as part of a refresh. Model visibility comes
-	// from the policy lock in the model report, not from the usage page: a Pro
-	// account can still use Deeper analysis while that page's Neon tier flags
-	// stay false, so those flags must never hide a model.
-	if _, quotaErr := c.FetchQuota(ctx); quotaErr != nil {
-		c.log.Debug("Could not refresh Gemini usage during model discovery", zap.Error(quotaErr))
-	}
 
 	c.mu.Lock()
 	c.cachedModels = models

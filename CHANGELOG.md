@@ -12,9 +12,9 @@ and releases use [Semantic Versioning](https://semver.org/).
 - Account-aware model catalog: models whose Gemini Web policy marks them as an
   upgrade-only row (for example **Deeper analysis** without Neon) are hidden
   from `/v1beta/models`, the OpenAI/Claude lists, and the Antigravity picker.
-  Neon entitlement is read from the account's Usage page through positive
-  signals (`isTierNeonConsumerAccount` or `canSeeTierNeonLogo`); when the page
-  cannot be read or reports neither field, Deeper stays hidden (fail-closed).
+  Deeper visibility follows the account's own model policy; the Usage page's
+  Neon tier flags are not used because some Pro accounts can use Deeper while
+  those flags stay false.
 - Account-aware thinking levels: `GET /v1beta/models` publishes
   `thinkingLevels`, and the installer creates Low/Medium/High variants only for
   the levels the signed-in account reports. A model with no levels gets one
@@ -51,6 +51,14 @@ and releases use [Semantic Versioning](https://semver.org/).
 - Thinking-level filtering preserves the difference between “the account
   reports no levels” and “the policy did not report levels”, so an older RPC
   cannot accidentally remove every effort variant.
+- The catalog endpoint and the first generation wait for the initial Gemini
+  session load instead of returning an empty list or `client not initialized`
+  while startup is still running.
+- A file that Antigravity sends again is reused from a short-lived per-account
+  upload cache instead of costing a new resumable upload on every turn.
+- Deeper analysis is no longer hidden when the Usage page omits the Neon tier
+  flags; a Pro account that can really use it now keeps the row and its
+  Low/Medium/High levels.
 
 ## Previous releases
 

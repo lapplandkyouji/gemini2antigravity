@@ -110,7 +110,7 @@ func (c *Client) uploadRequestFiles(ctx context.Context, cfg *GenerateConfig, co
 		if mimeType == "" {
 			mimeType = http.DetectContentType(data)
 		}
-		uploaded, err := c.uploadFile(ctx, name, mimeType, data, cookieHdr)
+		uploaded, err := c.cachedUploadFile(ctx, name, mimeType, data, cookieHdr)
 		if err != nil {
 			return nil, err
 		}
@@ -126,7 +126,7 @@ func (c *Client) uploadRequestFiles(ctx context.Context, cfg *GenerateConfig, co
 		if mimeType == "" {
 			mimeType = http.DetectContentType(file.Data)
 		}
-		uploaded, err := c.uploadFile(ctx, name, mimeType, file.Data, cookieHdr)
+		uploaded, err := c.cachedUploadFile(ctx, name, mimeType, file.Data, cookieHdr)
 		if err != nil {
 			return nil, err
 		}
@@ -134,6 +134,23 @@ func (c *Client) uploadRequestFiles(ctx context.Context, cfg *GenerateConfig, co
 	}
 
 	return out, nil
+}
+
+// cachedUploadFile uploads data unless the same payload was already uploaded
+// for this account recently. The cached file ID is reusable across turns; only
+// the display name is refreshed for the current request.
+func (c *Client) cachedUploadFile(ctx context.Context, filename, mimeType string, data []byte, cookieHdr string) (uploadedFile, error) {
+	key := uploadCacheKey(mimeType, data, cookieHeaderHash(cookieHdr))
+	if file, ok := c.uploadCache.get(key); ok {
+		file.Name = filename
+		return file, nil
+	}
+	file, err := c.uploadFile(ctx, filename, mimeType, data, cookieHdr)
+	if err != nil {
+		return uploadedFile{}, err
+	}
+	c.uploadCache.put(key, file)
+	return file, nil
 }
 
 func (c *Client) uploadFile(ctx context.Context, filename, mimeType string, data []byte, cookieHdr string) (uploadedFile, error) {

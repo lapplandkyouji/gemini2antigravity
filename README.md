@@ -364,16 +364,15 @@ Google sign-in and the native model list.
 > failing after the retries, it is usually too long for the upstream model:
 > start a new chat or compact the history and try again.
 >
-> **Deeper analysis (Neon)** is different. On accounts without Neon entitlement
-> the gateway hides it from the model list. Entitlement comes from the account's
-> own Usage page: the row is kept only when Google reports
-> `accountAttributes.isTierNeonConsumerAccount` or
-> `featureGates.canSeeTierNeonLogo` as `true`. If that page cannot be read or
-> neither field is present, Deeper is hidden (fail-closed) rather than guessed
-> from the picker. A direct request for its ID still returns HTTP `403` with
+> **Deeper analysis (Neon)** follows the account's own model policy. The
+> gateway lists it when Google reports it as selectable for the signed-in
+> account and hides it when the policy marks it as an upgrade the account has
+> not unlocked. The Usage page's Neon tier flags are not used: some Pro
+> accounts can use Deeper while those flags stay false. A direct request for a
+> hidden model still returns HTTP `403` with
 > `Deeper analysis (Neon) is not available for this Gemini account`; it does not
-> retry the canned reply or blame the conversation length. Choose **Auto** or
-> **Everyday help** on those accounts.
+> retry the canned reply, fall back to another model or blame the conversation
+> length. Choose **Auto** or **Everyday help** on those accounts.
 
 ### Troubleshooting
 
