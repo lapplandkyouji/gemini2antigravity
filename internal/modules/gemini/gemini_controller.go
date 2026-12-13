@@ -28,6 +28,11 @@ type GeminiController struct {
 	stopChan chan struct{}
 }
 
+// modelListWaitTimeout bounds how long the catalog endpoint waits for the
+// first Gemini session attempt. It is longer than a normal session load and
+// short enough that a broken cookie still reports an error promptly.
+const modelListWaitTimeout = 20 * time.Second
+
 func NewGeminiController(service *GeminiService, log *zap.Logger) *GeminiController {
 	store := newTaskStore()
 	stopChan := make(chan struct{})
@@ -90,6 +95,13 @@ func (h *GeminiController) IsHealthy() bool {
 // @Success 200 {object} dto.GeminiModelsResponse
 // @Router /gemini/v1beta/models [get]
 func (h *GeminiController) HandleV1BetaModels(c fiber.Ctx) error {
+	// Antigravity asks for the catalog right after the sidecar starts, while
+	// the Gemini session is still loading in the background. Wait for that
+	// first attempt so the picker gets the real list instead of null.
+	waitCtx, cancel := context.WithTimeout(c.Context(), modelListWaitTimeout)
+	defer cancel()
+	h.service.WaitReady(waitCtx)
+
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 

@@ -55,6 +55,12 @@ func (s *GeminiService) ListModels() []providers.ModelInfo {
 	return s.client.ListModels()
 }
 
+// WaitReady blocks until the provider's first session attempt finishes or ctx
+// ends.
+func (s *GeminiService) WaitReady(ctx context.Context) {
+	s.client.WaitReady(ctx)
+}
+
 func (s *GeminiService) ResolveModel(model string) (providers.ModelInfo, error) {
 	return s.client.ResolveModel(model)
 }

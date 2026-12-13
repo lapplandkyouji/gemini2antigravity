@@ -68,41 +68,6 @@ func TestParseQuotaPageExtractsRealGoogleWindows(t *testing.T) {
 	}
 }
 
-func TestParseQuotaPageReadsNeonEntitlement(t *testing.T) {
-	status := func(account string, logo string) string {
-		return `[{"data":{"viewer":{"status":{` +
-			`"featureGates":{"canSeeTierNeonLogo":` + logo + `},` +
-			`"accountAttributes":{"isTierNeonConsumerAccount":` + account + `},` +
-			`"rpcs":{"getUsageInfo":{"subscriptionTier":"TIER1","pools":[` +
-			`{"poolType":"GXU_FIVE_HOURLY","percentageUsed":0.1}` +
-			`]}}}}}}]`
-	}
-	for _, tc := range []struct {
-		name         string
-		page         string
-		wantEntitled bool
-		wantReported bool
-	}{
-		{name: "neon account", page: status("true", "true"), wantEntitled: true, wantReported: true},
-		{name: "branding gate", page: status("false", "true"), wantEntitled: true, wantReported: true},
-		{name: "explicitly not entitled", page: status("false", "false"), wantReported: true},
-		{name: "attributes absent", page: quotaTestChunk(`[{"poolType":"GXU_FIVE_HOURLY","percentageUsed":0.1}]`)},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			quota, err := ParseQuotaPage(quotaTestPageFromChunk(t, tc.page), time.Now())
-			if err != nil {
-				t.Fatalf("ParseQuotaPage() error = %v", err)
-			}
-			if (quota.NeonEntitled != nil) != tc.wantReported {
-				t.Fatalf("NeonEntitled reported = %v, want %v", quota.NeonEntitled != nil, tc.wantReported)
-			}
-			if quota.NeonEntitled != nil && *quota.NeonEntitled != tc.wantEntitled {
-				t.Fatalf("NeonEntitled = %v, want %v", *quota.NeonEntitled, tc.wantEntitled)
-			}
-		})
-	}
-}
-
 func TestParseQuotaPageJoinsChunkedPreload(t *testing.T) {
 	full := quotaTestChunk(`[{"poolType":"GXU_FIVE_HOURLY","percentageUsed":0.67,"gxu":{"windowRefreshesAt":"2026-12-12T06:39:34Z"}},{"poolType":"GXU_WEEKLY","percentageUsed":0.03}]`)
 	// Relay splits the payload at an arbitrary boundary. Later chunks may start

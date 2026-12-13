@@ -73,6 +73,11 @@ type Client struct {
 	// (Init, the refresh loop and UpdateCookies), so none of them overwrites
 	// half of another's cookies or session state.
 	sessionMu sync.Mutex
+	// ready is closed when the first Init attempt finishes, so a request that
+	// arrives during startup waits for the session instead of failing with an
+	// empty model list.
+	ready     chan struct{}
+	readyOnce sync.Once
 	// refreshOnce starts the refresh loop once, from Init or from the first
 	// cookie push after a failed Init.
 	refreshOnce sync.Once
@@ -160,6 +165,7 @@ func newClient(cfg *configs.Config, log *zap.Logger, validate func(ctx context.C
 		autoRefresh:            true,
 		refreshInterval:        time.Duration(refreshIntervalMinutes) * time.Minute,
 		stopRefresh:            make(chan struct{}),
+		ready:                  make(chan struct{}),
 		maxRetries:             cfg.Gemini.MaxRetries,
 		log:                    log,
 		defaultTemporary:       cfg.Gemini.Temporary,
@@ -176,6 +182,9 @@ func newClient(cfg *configs.Config, log *zap.Logger, validate func(ctx context.C
 func (c *Client) Init(ctx context.Context) error {
 	c.sessionMu.Lock()
 	defer c.sessionMu.Unlock()
+	// A failed session still completes the first attempt: waiters must see the
+	// real error rather than block for a model list that will never arrive.
+	defer c.markReady()
 
 	// The saved live session (pushed through /admin/cookies, then kept current
 	// with the cookies Google hands out) replaces GEMINI_COOKIES until
@@ -261,6 +270,28 @@ func (c *Client) Init(ctx context.Context) error {
 	c.ensureAutoRefresh()
 
 	return nil
+}
+
+// markReady closes the startup gate once, when the first Init attempt ends.
+func (c *Client) markReady() {
+	c.readyOnce.Do(func() {
+		if c.ready != nil {
+			close(c.ready)
+		}
+	})
+}
+
+// WaitReady blocks until the first Init attempt has finished or ctx ends. A
+// generation or model-list request that lands during startup uses it instead
+// of reporting "client not initialized" while the session is still loading.
+func (c *Client) WaitReady(ctx context.Context) {
+	if c == nil || c.ready == nil {
+		return
+	}
+	select {
+	case <-c.ready:
+	case <-ctx.Done():
+	}
 }
 
 // ensureAutoRefresh starts the refresh loop unless it is already running. A
@@ -468,21 +499,13 @@ func (c *Client) refreshSessionToken(ctx context.Context) error {
 	c.language = language
 	c.mu.Unlock()
 
-	// The model policy can list Deeper analysis (Neon) even when Google refuses
-	// every generation for this account. The Usage page carries the account's
-	// positive Neon entitlement; without it, keep the unusable row out of the
-	// catalog. FetchQuota also refreshes the live cookies and its own cache.
-	quota, quotaErr := c.FetchQuota(ctx)
-	switch {
-	case quotaErr != nil:
-		c.log.Warn("Could not verify Gemini Neon entitlement; hiding Deeper analysis", zap.Error(quotaErr))
-	case quota.Stale:
-		c.log.Warn("Gemini usage snapshot is stale; using its last known Neon entitlement",
-			zap.String("error", quota.Error))
-	case quota.NeonEntitled == nil:
-		c.log.Warn("Gemini account did not report Neon entitlement; hiding Deeper analysis")
+	// Keep the usage snapshot warm as part of a refresh. Model visibility comes
+	// from the policy lock in the model report, not from the usage page: a Pro
+	// account can still use Deeper analysis while that page's Neon tier flags
+	// stay false, so those flags must never hide a model.
+	if _, quotaErr := c.FetchQuota(ctx); quotaErr != nil {
+		c.log.Debug("Could not refresh Gemini usage during model discovery", zap.Error(quotaErr))
 	}
-	applyGeminiNeonEntitlement(models, quota.NeonEntitled)
 
 	c.mu.Lock()
 	c.cachedModels = models
@@ -704,6 +727,8 @@ func (c *Client) generateContentWithSink(ctx context.Context, prompt string, met
 			config.Music = &MusicConfig{}
 		}
 	}
+
+	c.WaitReady(ctx)
 
 	c.mu.Lock()
 	if c.generationID == "" {
