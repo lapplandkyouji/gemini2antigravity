@@ -183,6 +183,15 @@ $env:GEMINI_COOKIES = '__Secure-1PSID=...; __Secure-1PSIDTS=...'
 
 Nếu bỏ `--default-model`, installer tự chọn **Auto** khi tài khoản có Auto; nếu Auto không có level, nó dùng một entry Auto duy nhất.
 
+Antigravity không tự khởi động gateway. Để gateway chạy sau khi đăng nhập, đăng ký binary hiện tại một lần (tùy chọn; gỡ bằng `g2a autostart disable`):
+
+```powershell
+.\bin\g2a.exe autostart enable
+.\bin\g2a.exe autostart status
+```
+
+Trên Windows, lệnh tạo shortcut Startup của người dùng (chạy thu nhỏ); macOS dùng LaunchAgent và Linux dùng mục XDG autostart. `install --autostart` bật luôn trong bước cài. Chạy lại `autostart enable` nếu bạn di chuyển binary.
+
 ### Cài đặt ghi gì?
 
 - `gateway.enabled`, URL loopback và `wireProtocol: "genai"`.

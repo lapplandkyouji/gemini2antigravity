@@ -205,6 +205,18 @@ $env:GEMINI_COOKIES = '__Secure-1PSID=...; __Secure-1PSIDTS=...'
 .\bin\g2a.exe install --default-model gemini-auto-web --thinking-level high
 ```
 
+Antigravity does not start the gateway itself. To keep it running after sign-in,
+register the current binary once (opt-in; remove it with `g2a autostart disable`):
+
+```powershell
+.\bin\g2a.exe autostart enable
+.\bin\g2a.exe autostart status
+```
+
+On Windows this writes a per-user Startup shortcut (started minimized); macOS
+uses a LaunchAgent and Linux uses an XDG autostart entry. `install --autostart`
+enables it in the same step. Re-run `autostart enable` after moving the binary.
+
 The installer writes `~/.gemini/config/config.json` with:
 
 - `gateway`: `enabled`, loopback `url`, and `wireProtocol: "genai"`.

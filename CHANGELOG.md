@@ -23,6 +23,10 @@ and releases use [Semantic Versioning](https://semver.org/).
   entitlement message instead of silently choosing another model.
 - Explicit requests for an unavailable thinking level return HTTP `400` listing
   the allowed levels; an omitted level uses the first allowed level.
+- Opt-in sign-in autostart: `g2a autostart enable|disable|status` registers the
+  current binary to run `g2a serve` (Windows Startup shortcut, macOS LaunchAgent,
+  Linux XDG entry). `install --autostart` enables it in the same step, and
+  `uninstall` removes it unless `--keep-autostart` is passed.
 - Vietnamese documentation (`README.vi.md`).
 - Windows CI alongside Ubuntu for build, vet, and tests.
 - `SECURITY.md`, issue forms, pull-request template, and a troubleshooting

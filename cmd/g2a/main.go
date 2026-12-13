@@ -48,6 +48,8 @@ func main() {
 		os.Exit(runDoctor(os.Args[2:]))
 	case "usage":
 		os.Exit(runUsage(os.Args[2:]))
+	case "autostart":
+		os.Exit(runAutostart(os.Args[2:]))
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -66,6 +68,7 @@ Commands:
   uninstall   remove only the gateway and models blocks
   doctor      inspect the config and live gateway
   usage       show gateway token usage (dashboard: /usage)
+  autostart   start the gateway at sign-in (enable, disable, status)
 
 Run "g2a install -h" for install flags.
 `)
@@ -125,6 +128,7 @@ func runInstall(args []string) int {
 	fs.BoolVar(&opts.GatewayOnly, "gateway-only", false, "write only the gateway block and let Antigravity use the live catalog")
 	fs.BoolVar(&opts.NoUsagePanel, "no-usage-panel", false, "skip the in-App usage side panel plugin")
 	fs.BoolVar(&opts.NoUsageMenu, "no-usage-menu", false, "skip the model picker View Usage item")
+	fs.BoolVar(&opts.Autostart, "autostart", false, "start the gateway at sign-in")
 	fs.BoolVar(&opts.Force, "force", false, "write even if Antigravity is running")
 	fs.BoolVar(&opts.DryRun, "dry-run", false, "print the merged config without writing")
 	var modelList string
@@ -143,12 +147,82 @@ func runInstall(args []string) int {
 	return 0
 }
 
+func runAutostart(args []string) int {
+	fs := flag.NewFlagSet("autostart", flag.ContinueOnError)
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	action := "status"
+	if fs.NArg() > 0 {
+		action = strings.ToLower(fs.Arg(0))
+	}
+	if fs.NArg() > 1 {
+		fmt.Fprintln(os.Stderr, "usage: g2a autostart [enable|disable|status]")
+		return 2
+	}
+	switch action {
+	case "enable":
+		if err := setup.EnableGatewayAutostart(); err != nil {
+			fmt.Fprintln(os.Stderr, "autostart failed:", err)
+			return 1
+		}
+	case "disable":
+		if err := setup.DisableGatewayAutostart(); err != nil {
+			fmt.Fprintln(os.Stderr, "autostart failed:", err)
+			return 1
+		}
+	case "status":
+	case "help", "-h", "--help":
+		fmt.Fprint(os.Stderr, "usage: g2a autostart [enable|disable|status]\n")
+		return 0
+	default:
+		fmt.Fprintf(os.Stderr, "unknown autostart action %q\n\nusage: g2a autostart [enable|disable|status]\n", action)
+		return 2
+	}
+	status, err := setup.GatewayAutostartStatus()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "autostart failed:", err)
+		return 1
+	}
+	printAutostart(status)
+	return 0
+}
+
+func printAutostart(status setup.AutostartStatus) {
+	switch {
+	case !status.Supported:
+		fmt.Println("Autostart: not supported on this platform")
+	case status.Enabled:
+		fmt.Println("Autostart: enabled")
+		if status.Path != "" {
+			fmt.Printf("  Entry: %s\n", status.Path)
+		}
+		if status.Command != "" {
+			fmt.Printf("  Command: %s\n", status.Command)
+		}
+		fmt.Println("  The gateway starts when you sign in, so Antigravity can use it immediately.")
+	default:
+		fmt.Println("Autostart: disabled")
+		if status.Path != "" {
+			fmt.Printf("  Entry: %s\n", status.Path)
+		}
+		if status.Command != "" {
+			fmt.Printf("  Command: %s\n", status.Command)
+		}
+		fmt.Println("  Enable it with: g2a autostart enable")
+	}
+}
+
 func runUninstall(args []string) int {
 	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
 	var opts setup.UninstallOptions
 	fs.StringVar(&opts.ConfigPath, "config", "", "Antigravity config path")
 	fs.BoolVar(&opts.KeepUsagePanel, "keep-usage-panel", false, "keep the in-App usage side panel plugin")
 	fs.BoolVar(&opts.KeepUsageMenu, "keep-usage-menu", false, "keep the model picker View Usage item")
+	fs.BoolVar(&opts.KeepAutostart, "keep-autostart", false, "keep the gateway sign-in entry")
 	fs.BoolVar(&opts.Force, "force", false, "write even if Antigravity is running")
 	fs.BoolVar(&opts.DryRun, "dry-run", false, "print the result without writing")
 	if err := fs.Parse(args); err != nil {

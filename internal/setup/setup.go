@@ -71,6 +71,7 @@ type InstallOptions struct {
 	GatewayOnly     bool
 	NoUsagePanel    bool
 	NoUsageMenu     bool
+	Autostart       bool
 	Force           bool
 	DryRun          bool
 }
@@ -79,6 +80,7 @@ type UninstallOptions struct {
 	ConfigPath     string
 	KeepUsagePanel bool
 	KeepUsageMenu  bool
+	KeepAutostart  bool
 	Force          bool
 	DryRun         bool
 }
@@ -275,6 +277,15 @@ func Install(opts InstallOptions) error {
 			fmt.Println("  Start Antigravity with --remote-debugging-port=0 to enable it.")
 		}
 	}
+	if opts.Autostart {
+		if err := EnableGatewayAutostart(); err != nil {
+			fmt.Printf("Autostart: warning: %v\n", err)
+		} else if status, err := GatewayAutostartStatus(); err == nil {
+			fmt.Printf("Autostart: enabled at %s\n", status.Path)
+		} else {
+			fmt.Println("Autostart: enabled")
+		}
+	}
 	fmt.Println("Restart Antigravity to load the new configuration.")
 	return nil
 }
@@ -390,6 +401,9 @@ func Uninstall(opts UninstallOptions) error {
 	if err != nil {
 		if os.IsNotExist(err) {
 			fmt.Printf("No config at %s; nothing to uninstall.\n", opts.ConfigPath)
+			if !opts.DryRun {
+				removeGatewayAutostart(opts.KeepAutostart)
+			}
 			return nil
 		}
 		return err
@@ -442,8 +456,27 @@ func Uninstall(opts UninstallOptions) error {
 	if state != nil {
 		fmt.Println("Restored the previous Conversation steps preference.")
 	}
+	removeGatewayAutostart(opts.KeepAutostart)
 	fmt.Println("Restart Antigravity to restore normal sign-in and native models.")
 	return nil
+}
+
+// removeGatewayAutostart cleans up the opt-in sign-in entry during uninstall.
+// A missing entry, an unsupported platform, or a user who kept it is not an
+// error: uninstall still restores the native models.
+func removeGatewayAutostart(keep bool) {
+	if keep {
+		return
+	}
+	status, err := GatewayAutostartStatus()
+	if err != nil || !status.Enabled {
+		return
+	}
+	if err := DisableGatewayAutostart(); err != nil {
+		fmt.Printf("Could not remove gateway autostart: %v\n", err)
+		return
+	}
+	fmt.Println("Removed the gateway autostart entry.")
 }
 
 // Doctor prints the current configuration and checks the live gateway.

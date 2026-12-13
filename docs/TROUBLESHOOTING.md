@@ -37,6 +37,10 @@ Use one gateway process per Gemini Web session. Two processes rotating the same
 `__Secure-1PSIDTS` will invalidate each other within roughly two rotation
 cycles. Stop the extra process, sign in again, and copy a fresh cookie.
 
+A browser signed into the same Google account also rotates this cookie. Keep that
+browser session closed while the gateway runs, or give the gateway its own
+account; otherwise the browser can invalidate the gateway's saved session.
+
 ### The saved session differs from `.env`
 
 The gateway keeps the live rotated session in `.cookies/pushed-session.json`
@@ -133,6 +137,8 @@ block last longer.
 
 - Confirm `g2a serve` is running and `GET http://127.0.0.1:4981/health` returns
   200.
+- Register the gateway to start at sign-in with `g2a autostart enable`; inspect
+  it with `g2a autostart status`.
 - If you changed the port, reinstall so `gateway.url` matches.
 - Confirm the config points at the loopback URL and `wireProtocol: "genai"`.
 
